@@ -7,7 +7,8 @@ using UnityEngine;
 // body (owner-authoritative physics), so both feel the tug.
 public class PlayerTether : NetworkBehaviour
 {
-    public float tetherLength = 12f;
+    public float tetherLength = 12f;   // rope goes taut past this: spring pulls you back
+    public float maxTetherLength = 18f; // hard cap: you physically cannot get further apart
     public float pullStrength = 30f;
 
     LineRenderer line;
@@ -73,8 +74,23 @@ public class PlayerTether : NetworkBehaviour
 
         Vector3 toOther = other.position - transform.position;
         toOther.z = 0f;
-        float stretch = toOther.magnitude - tetherLength;
+        float dist = toOther.magnitude;
+        if (dist < 0.001f) return;
+        Vector3 dirToOther = toOther / dist;
+
+        // Soft zone: rope is taut, spring pulls you back toward your partner.
+        float stretch = dist - tetherLength;
         if (stretch > 0f)
-            rb.AddForce(toOther.normalized * stretch * pullStrength);
+            rb.AddForce(dirToOther * stretch * pullStrength);
+
+        // Hard cap: rope cannot stretch past maxTetherLength. Snap the position
+        // back onto the limit and kill only the outward part of the velocity so
+        // motion along the rope arc still feels smooth.
+        if (dist > maxTetherLength)
+        {
+            transform.position += dirToOther * (dist - maxTetherLength);
+            float outward = Vector3.Dot(rb.linearVelocity, -dirToOther);
+            if (outward > 0f) rb.linearVelocity += dirToOther * outward;
+        }
     }
 }

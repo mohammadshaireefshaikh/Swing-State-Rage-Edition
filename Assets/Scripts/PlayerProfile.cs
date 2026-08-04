@@ -12,6 +12,12 @@ public class PlayerProfile
     public int xp = 20;
     public int xpToNext = 100;
     public int colorIndex = 0;
+    public int highScore = 0;
+
+    // Settings live in the profile so they follow the account through Cloud Save
+    // instead of being stuck on one machine.
+    public float masterVolume = 1f;
+    public bool swingKeys = true;
     public List<string> achievements = new List<string> { "Welcome Aboard - created a profile" };
 }
 
@@ -48,6 +54,10 @@ public static class ProfileManager
         Save();
     }
 
+    // Raised after every local Save. CloudSaveManager subscribes to push the
+    // profile up to Unity Cloud Save (when signed in).
+    public static Action CloudPush;
+
     public static void Save()
     {
         try
@@ -58,6 +68,26 @@ public static class ProfileManager
         {
             Debug.LogError("Profile save failed: " + e.Message);
         }
+        CloudPush?.Invoke();
+    }
+
+    public static string ToJson() => JsonUtility.ToJson(Profile);
+
+    // Overwrite the in-memory + local profile from a cloud JSON blob, without
+    // re-triggering a cloud push (avoids a save loop on pull).
+    public static void ReplaceFromJson(string json)
+    {
+        if (string.IsNullOrEmpty(json)) return;
+        try
+        {
+            var loaded = JsonUtility.FromJson<PlayerProfile>(json);
+            if (loaded != null)
+            {
+                cached = loaded;
+                File.WriteAllText(PathOnDisk, JsonUtility.ToJson(cached, true));
+            }
+        }
+        catch (Exception e) { Debug.LogWarning("Cloud profile parse failed: " + e.Message); }
     }
 
     public static void AddAchievement(string name)

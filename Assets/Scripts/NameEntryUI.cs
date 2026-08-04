@@ -13,8 +13,11 @@ public class NameEntryUI : MonoBehaviour
 
     void Start()
     {
-        bool needsName = PlayerPrefs.GetInt(SetKey, 0) == 0;
-        panel.SetActive(needsName);
+        // When the player is signed in, their account username is the character
+        // name, so this prompt is skipped entirely.
+        bool signedIn = AuthManager.Instance != null && AuthManager.Instance.IsSignedIn;
+        bool needsName = !signedIn && PlayerPrefs.GetInt(SetKey, 0) == 0;
+        if (panel != null) panel.SetActive(needsName);
     }
 
     public void Confirm()

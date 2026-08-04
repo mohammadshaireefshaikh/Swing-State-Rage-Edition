@@ -110,3 +110,12 @@ InitTestScene*.unity*
 CLAUDE.md
 PROMPT_LOG.md
 /docs/
+BUILD_CHECKLIST.md
+
+# Asset Store packs — re-import from the Asset Store instead of committing (555MB)
+/Assets/All Packages Demo/
+/Assets/All Packages Demo.meta
+/Assets/_Recovery/
+
+# WebGL/Burst build leftovers
+/Data/

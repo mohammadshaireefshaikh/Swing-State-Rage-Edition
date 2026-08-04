@@ -1,13 +1,14 @@
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 // Multiplayer panel controller. Primary flow: online lobby with share code
 // (Unity Relay). Secondary: LAN direct-IP. Status line polls SessionManager.
 public class LobbyUI : MonoBehaviour
 {
     public InputField codeInput;
-    public Text statusText;
-    public Text codeDisplay;
+    public TMP_Text statusText;
+    public TMP_Text codeDisplay;
     public MainMenuUI menu;
 
     void OnEnable()

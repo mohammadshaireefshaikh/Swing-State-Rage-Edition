@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -5,7 +6,7 @@ using UnityEngine.UI;
 // persist the choice in the profile, and highlight the current pick.
 public class InventoryUI : MonoBehaviour
 {
-    public Text selectedLabel;
+    public TMP_Text selectedLabel;
     // Swatch buttons assigned in order; their outline child is toggled as the
     // selection highlight.
     public Button[] swatches;

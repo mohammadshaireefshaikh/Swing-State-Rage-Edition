@@ -1,12 +1,12 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 // Keeps the top-left profile card in sync with the JSON profile.
 public class ProfileCardUI : MonoBehaviour
 {
-    public Text nameText;
-    public Text levelText;
-    public Text avatarInitial;
+    public TMP_Text nameText;
+    public TMP_Text levelText;
+    public TMP_Text avatarInitial;
 
     void OnEnable()
     {

@@ -1,16 +1,16 @@
-using UnityEngine;
-using UnityEngine.UI;
 using System.Text;
+using TMPro;
+using UnityEngine;
 
 // Character detail panel: level, XP progress, achievements list.
 // Reads from the offline JSON profile every time it opens.
 public class CharacterInfoUI : MonoBehaviour
 {
-    public Text nameText;
-    public Text levelText;
-    public Text xpText;
+    public TMP_Text nameText;
+    public TMP_Text levelText;
+    public TMP_Text xpText;
     public RectTransform xpFill; // anchored 0..parent width by xp fraction
-    public Text achievementsText;
+    public TMP_Text achievementsText;
 
     void OnEnable()
     {

@@ -304,6 +304,7 @@ GameObject:
   - component: {fileID: 36005936068558826}
   - component: {fileID: 2857177398127910061}
   - component: {fileID: 6694932545440009589}
+  - component: {fileID: 8177510177140260435}
   m_Layer: 0
   m_Name: NetworkPlayer
   m_TagString: Untagged
@@ -531,6 +532,27 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   tetherLength: 12
   pullStrength: 30
+--- !u!114 &8177510177140260435
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3714817051346311281}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9f39763c317b964e8ddc3b403d62cc6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WebSwingVisuals
+  controller: {fileID: 669631789179380035}
+  leftArm: {fileID: 2199598562362587624}
+  rightArm: {fileID: 4111855939252986851}
+  bodyVisual: {fileID: 2004573344409441680}
+  armAimOffset: {x: 89.955765, y: 0.089196, z: 0}
+  armAimLerp: 15
+  leanPerSpeed: 3
+  maxLean: 30
+  leanLerp: 8
 --- !u!1 &3955252105306669428
 GameObject:
   m_ObjectHideFlags: 0
