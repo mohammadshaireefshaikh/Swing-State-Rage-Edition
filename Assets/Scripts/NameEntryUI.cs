@@ -1,5 +1,5 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 // First-launch name prompt. Saves to the JSON profile AND PlayerPrefs
 // ("PlayerName"). Shown once; skipped on later launches.
@@ -9,7 +9,7 @@ public class NameEntryUI : MonoBehaviour
     public const string NameKey = "PlayerName";
 
     public GameObject panel;
-    public InputField nameInput;
+    public TMP_InputField nameInput;
 
     void Start()
     {

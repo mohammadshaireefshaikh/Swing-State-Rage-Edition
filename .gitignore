@@ -119,3 +119,11 @@ BUILD_CHECKLIST.md
 
 # WebGL/Burst build leftovers
 /Data/
+HANDOVERSWINGSTATE.md
+DOCUMENT_INDEX.md
+
+# AI tooling state and generated analysis/QA docs (kept local on purpose)
+.omc/
+PROJECT_ANALYSIS.md
+MULTI_TARGET_QA_CHECKLIST.md
+QA_PHASE_1_PRETEST_SETUP.md

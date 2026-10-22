@@ -157,7 +157,8 @@ public class PlayerDataTools : EditorWindow
         }
         if (found.Count > 0) return found;
 #endif
-        foreach (var k in new[] { "MasterVolume", "SwingKeys", "PlayerName", "PlayerNameSet" })
+        foreach (var k in new[] { "MasterVolume", "SwingKeys", "PlayerName", "PlayerNameSet",
+                                  "ss_session_user", "ss_session_pid", "ss_session_at" })
             if (PlayerPrefs.HasKey(k)) found.Add(k);
         return found;
     }

@@ -47,6 +47,16 @@ public class WebShooterController : MonoBehaviour
     LineRenderer rightLine;
 
     // Read-only state for visuals (arm aiming, body lean).
+    // --- Virtual input from on-screen touch controls (TouchControls) ---
+    // ORed with keyboard/mouse so both paths stay live and neither knows about
+    // the other. All ignored until vUseVirtual is set true.
+    [HideInInspector] public bool vUseVirtual;
+    [HideInInspector] public Vector2 vAim;      // joystick heading, used as fire aim
+    [HideInInspector] public bool vLeftHand;    // press-and-hold = web attached
+    [HideInInspector] public bool vRightHand;
+    [HideInInspector] public float vReel;       // +1 reel in, -1 slack, applies to BOTH ropes
+    bool prevVLeft, prevVRight;                  // edge detection for attach/detach
+
     public bool LeftAttached => leftJoint != null;
     public bool RightAttached => rightJoint != null;
     public Vector3 LeftAnchor => leftJoint != null ? leftJoint.connectedAnchor : Vector3.zero;
@@ -78,11 +88,21 @@ public class WebShooterController : MonoBehaviour
 
     void Update()
     {
-        if (Input.GetMouseButtonDown(0)) TryAttach(ref leftJoint, leftHand != null ? leftHand : transform);
-        if (Input.GetMouseButtonUp(0)) Detach(ref leftJoint);
-        if (Input.GetMouseButtonDown(1)) TryAttach(ref rightJoint, rightHand != null ? rightHand : transform);
-        if (Input.GetMouseButtonUp(1)) Detach(ref rightJoint);
+        // Mouse (edge-triggered by the API) + virtual hand buttons (edge-detected
+        // here). Both fire toward the same aim source, resolved in TryAttach.
+        if (Input.GetMouseButtonDown(0) || (vLeftHand && !prevVLeft))
+            TryAttach(ref leftJoint, leftHand != null ? leftHand : transform);
+        if (Input.GetMouseButtonUp(0) || (!vLeftHand && prevVLeft))
+            Detach(ref leftJoint);
+        if (Input.GetMouseButtonDown(1) || (vRightHand && !prevVRight))
+            TryAttach(ref rightJoint, rightHand != null ? rightHand : transform);
+        if (Input.GetMouseButtonUp(1) || (!vRightHand && prevVRight))
+            Detach(ref rightJoint);
+        prevVLeft = vLeftHand;
+        prevVRight = vRightHand;
 
+        // Reel: keyboard is per-rope (W/S left, Q/E right); the joystick reels
+        // BOTH ropes at once, scaled by how far it is pushed.
         if (leftJoint != null)
         {
             if (Input.GetKey(KeyCode.W)) Reel(leftJoint, -pullSpeed);
@@ -92,6 +112,12 @@ public class WebShooterController : MonoBehaviour
         {
             if (Input.GetKey(KeyCode.Q)) Reel(rightJoint, -pullSpeed);
             if (Input.GetKey(KeyCode.E)) Reel(rightJoint, slackSpeed);
+        }
+        if (Mathf.Abs(vReel) > 0.05f)
+        {
+            float delta = vReel > 0f ? -pullSpeed * vReel : slackSpeed * -vReel;
+            if (leftJoint != null) Reel(leftJoint, delta);
+            if (rightJoint != null) Reel(rightJoint, delta);
         }
 
         if (cutWebOnObstruction)
@@ -157,16 +183,13 @@ public class WebShooterController : MonoBehaviour
     void TryAttach(ref SpringJoint joint, Transform hand)
     {
         if (joint != null) return;
-        Vector3 target = MouseWorldPoint();
         // Hand bones sit off the z=0 gameplay plane (sprite layer sorting),
         // so the ray must be flattened onto the plane or it passes in front
         // of / behind the platform colliders and never hits.
         Vector3 origin = hand.position;
         origin.z = 0f;
-        Vector3 dir = (target - origin);
-        dir.z = 0f;
-        if (dir.sqrMagnitude < 0.001f) return;
-        dir.Normalize();
+        Vector3 dir = AimDir(origin);
+        if (dir == Vector3.zero) return;
 
         RaycastHit hit;
         if (Physics.Raycast(origin, dir, out hit, maxWebRange))
@@ -204,6 +227,21 @@ public class WebShooterController : MonoBehaviour
         line.enabled = true;
         line.SetPosition(0, hand.position);
         line.SetPosition(1, joint.connectedAnchor);
+    }
+
+    // Fire direction on the z=0 plane. Touch build uses the joystick heading
+    // (no cursor exists); otherwise the mouse. Returns Vector3.zero when there
+    // is no usable aim so the caller skips the shot.
+    Vector3 AimDir(Vector3 flatOrigin)
+    {
+        if (vUseVirtual)
+        {
+            Vector3 d = new Vector3(vAim.x, vAim.y, 0f);
+            return d.sqrMagnitude < 0.02f ? Vector3.zero : d.normalized;
+        }
+        Vector3 dir = MouseWorldPoint() - flatOrigin;
+        dir.z = 0f;
+        return dir.sqrMagnitude < 0.001f ? Vector3.zero : dir.normalized;
     }
 
     Vector3 MouseWorldPoint()

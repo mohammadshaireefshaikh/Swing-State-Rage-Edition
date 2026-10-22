@@ -1,7 +1,9 @@
+using System;
 using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Networking;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // Always-on internet watchdog. Boots itself at app start (no scene wiring),
@@ -21,12 +23,24 @@ public class ConnectivityManager : MonoBehaviour
     const float OfflineInterval = 2f;  // faster retry while offline
     const int RequestTimeout = 5;      // seconds per request
 
+    // Scene whose gameplay is frozen while offline. Dying to a wifi blip in a
+    // rage game is the worst possible failure, so the climb stops dead until
+    // the connection is back.
+    const string PausedScene = "GameScene";
+
     static ConnectivityManager instance;
+
+    // Read by anything that must not act while the net is down (auto-login).
+    public static bool IsOnline { get; private set; } = true;
+    // Fired on every transition, never on a repeat of the same state.
+    public static event Action<bool> OnlineChanged;
 
     GameObject overlay;
     RectTransform spinner;
     TMP_Text statusText;
     bool isOnline = true;
+    bool timePaused;          // true only while WE hold timeScale at 0
+    float savedTimeScale = 1f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -42,8 +56,20 @@ public class ConnectivityManager : MonoBehaviour
         if (instance != null && instance != this) { Destroy(gameObject); return; }
         instance = this;
         BuildOverlay();
+        SceneManager.sceneLoaded += OnSceneLoaded;
         StartCoroutine(CheckLoop());
     }
+
+    void OnDestroy()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        // Never leave the game frozen because this object went away.
+        ReleaseTimePause();
+    }
+
+    // Leaving GameScene while offline must not carry the freeze into the menu,
+    // and entering GameScene while offline must apply it.
+    void OnSceneLoaded(Scene scene, LoadSceneMode mode) { ApplyTimePause(); }
 
     void Update()
     {
@@ -78,6 +104,19 @@ public class ConnectivityManager : MonoBehaviour
             yield break;
         }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // In a browser the HTTP ping below is impossible: clients3.google.com
+        // sends no Access-Control-Allow-Origin header, so the request is killed
+        // by CORS and ALWAYS reports failure. That would pin the blocking
+        // overlay on permanently and make the game unclickable.
+        //
+        // So on WebGL we trust reachability alone, which Unity maps to the
+        // browser's navigator.onLine. We lose captive-portal and packet-loss
+        // detection, which matters far less here — the page itself had to load
+        // over the network to be running at all.
+        done(true);
+        yield break;
+#else
         using (var req = UnityWebRequest.Get(PingUrl))
         {
             req.timeout = RequestTimeout;
@@ -87,13 +126,47 @@ public class ConnectivityManager : MonoBehaviour
                            || req.responseCode == 204 || req.responseCode == 200;
             done(success);
         }
+#endif
     }
 
     void SetOnline(bool online)
     {
         isOnline = online;
+        IsOnline = online;
         if (overlay != null) overlay.SetActive(!online);
         if (statusText != null) statusText.text = "RECONNECTING";
+        ApplyTimePause();
+        OnlineChanged?.Invoke(online);
+    }
+
+    void ApplyTimePause()
+    {
+        // Never freeze a networked run. Both clients advance on their own clock,
+        // so pausing one desyncs it, and NGO's own timeout will end the session
+        // anyway — CoopRunGuard turns that into a clean exit for both players.
+        // The freeze is a single-player courtesy only.
+        bool shouldPause = !isOnline
+                           && SceneManager.GetActiveScene().name == PausedScene
+                           && !CoopRunGuard.InNetworkedRun;
+        if (shouldPause && !timePaused)
+        {
+            // Remember whatever the pause menu (or anything else) had set, so
+            // reconnecting does not silently un-pause a paused game.
+            savedTimeScale = Time.timeScale;
+            Time.timeScale = 0f;
+            timePaused = true;
+        }
+        else if (!shouldPause && timePaused)
+        {
+            ReleaseTimePause();
+        }
+    }
+
+    void ReleaseTimePause()
+    {
+        if (!timePaused) return;
+        Time.timeScale = savedTimeScale <= 0f ? 1f : savedTimeScale;
+        timePaused = false;
     }
 
     void BuildOverlay()

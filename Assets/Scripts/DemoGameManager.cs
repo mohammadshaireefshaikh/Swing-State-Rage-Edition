@@ -55,8 +55,16 @@ public class DemoGameManager : MonoBehaviour
 
         // Freeze the player so the corpse doesn't keep swinging.
         foreach (SpringJoint j in GetComponents<SpringJoint>()) Destroy(j);
+        // isKinematic, not just zeroed velocity: zeroing alone leaves gravity on,
+        // so the corpse immediately starts accelerating downward again and falls
+        // forever (caught it at y=-19000 doing 380 u/s).
         var rb = GetComponent<Rigidbody>();
-        if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.isKinematic = true;
+        }
         var controller = GetComponent<WebShooterController>();
         if (controller != null) controller.enabled = false;
 
@@ -66,6 +74,21 @@ public class DemoGameManager : MonoBehaviour
             ProfileManager.Profile.highScore = score;
             ProfileManager.AddAchievement("New personal best: " + score);
             ProfileManager.Save(); // persists highScore + pushes to cloud
+        }
+
+        // Co-op runs also count toward the score shared with THIS partner, which
+        // is tracked separately from the solo best (and from every other
+        // partner). CoopRunGuard banks the same thing when a run ends because
+        // somebody disconnected; RecordPairScore is safe to reach twice since it
+        // only ever raises the stored value.
+        string partnerId = NetworkPlayerSetup.PartnerAuthId;
+        if (!string.IsNullOrEmpty(partnerId) && score > 0)
+        {
+            bool pairBest = ProfileManager.RecordPairScore(
+                partnerId, NetworkPlayerSetup.PartnerName, score);
+            if (pairBest)
+                ProfileManager.AddAchievement(
+                    "Best with " + NetworkPlayerSetup.PartnerName + ": " + score);
         }
 
         GameOver?.Invoke(score, ProfileManager.Profile.highScore, newHigh);

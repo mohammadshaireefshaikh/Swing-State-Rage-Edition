@@ -28,6 +28,18 @@ public class PauseMenuUI : MonoBehaviour
     public void ConfirmExit()
     {
         Time.timeScale = 1f;
+
+        // Routed through CoopRunGuard so a deliberate exit does everything an
+        // unexpected one does: bank the pair score, release the relay lobby (a
+        // bare Shutdown() left the join code alive and re-joinable), and end the
+        // run for the partner too.
+        if (CoopRunGuard.Instance != null)
+        {
+            CoopRunGuard.Instance.LeaveRun();
+            return;
+        }
+
+        // Fallback if the guard is somehow absent.
         if (Networked) NetworkManager.Singleton.Shutdown();
         SceneManager.LoadScene("MainMenu");
     }

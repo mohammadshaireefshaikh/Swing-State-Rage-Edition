@@ -163,6 +163,16 @@ public class PlatformSpawner : MonoBehaviour
             // MeshCollider only registers front faces, so web rays fired from
             // below — which is every shot in this game — pass straight
             // through. Convex builds a solid hull that is hit from any angle.
+            // Only WRITE convex when it is actually wrong. Assigning the same
+            // value still marks the collider dirty, which forces Unity to
+            // re-cook CollisionMeshData at runtime — and that needs CPU-side
+            // mesh data the art-pack models do not have ("Read/Write Enabled"
+            // is off). The cook then fails, the platform ends up with NO
+            // collider, and the player falls straight through it:
+            //   "CollisionMeshData couldn't be created because the mesh has
+            //    been marked as non-accessible."
+            // Colliders baked into the prefab are cooked at import time and
+            // need no mesh access, so leaving them untouched is the fix.
             foreach (var mf in pf.GetComponentsInChildren<MeshFilter>())
             {
                 var mc = mf.GetComponent<MeshCollider>();
@@ -170,8 +180,12 @@ public class PlatformSpawner : MonoBehaviour
                 {
                     mc = mf.gameObject.AddComponent<MeshCollider>();
                     mc.sharedMesh = mf.sharedMesh;
+                    mc.convex = true;
                 }
-                mc.convex = true;
+                else if (!mc.convex)
+                {
+                    mc.convex = true;
+                }
             }
             return pf;
         }

@@ -11,13 +11,30 @@ public class NetworkPlayerSetup : NetworkBehaviour
         0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     readonly NetworkVariable<FixedString64Bytes> playerName = new NetworkVariable<FixedString64Bytes>(
         default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    // Unity Authentication PlayerId. Replicated because it is the only stable
+    // key for a person: NGO client ids are recycled per session and display
+    // names are not unique, so pair high scores must key off this.
+    readonly NetworkVariable<FixedString64Bytes> authId = new NetworkVariable<FixedString64Bytes>(
+        default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    // Cached identity of the REMOTE player, kept as statics so CoopRunGuard can
+    // still bank a pair score after the remote object has been destroyed.
+    public static string PartnerAuthId { get; private set; } = "";
+    public static string PartnerName { get; private set; } = "";
+
+    public static void ClearPartner() { PartnerAuthId = ""; PartnerName = ""; }
 
     TextMesh nameLabel;
 
     public override void OnNetworkSpawn()
     {
         colorIndex.OnValueChanged += (_, v) => CharacterColors.Apply(gameObject, v);
-        playerName.OnValueChanged += (_, v) => UpdateNameLabel(v.ToString());
+        playerName.OnValueChanged += (_, v) =>
+        {
+            UpdateNameLabel(v.ToString());
+            if (!IsOwner) PartnerName = v.ToString();
+        };
+        authId.OnValueChanged += (_, v) => { if (!IsOwner) PartnerAuthId = v.ToString(); };
 
         gameObject.name = IsOwner ? "Player (You)" : "Player (Friend)";
 
@@ -25,6 +42,8 @@ public class NetworkPlayerSetup : NetworkBehaviour
         {
             colorIndex.Value = ProfileManager.Profile.colorIndex;
             playerName.Value = ProfileManager.Profile.playerName;
+            if (AuthManager.Instance != null && !string.IsNullOrEmpty(AuthManager.Instance.PlayerId))
+                authId.Value = AuthManager.Instance.PlayerId;
             EnableAsLocalPlayer();
         }
         else
@@ -41,6 +60,13 @@ public class NetworkPlayerSetup : NetworkBehaviour
         CharacterColors.Apply(gameObject, colorIndex.Value);
         CreateNameLabel();
         UpdateNameLabel(playerName.Value.ToString());
+
+        // Values that arrived before we subscribed still need capturing.
+        if (!IsOwner)
+        {
+            PartnerName = playerName.Value.ToString();
+            PartnerAuthId = authId.Value.ToString();
+        }
     }
 
     // Menu inventory calls this so a color picked mid-lobby replicates.
