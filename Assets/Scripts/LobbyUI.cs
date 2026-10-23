@@ -26,7 +26,7 @@ public class LobbyUI : MonoBehaviour
 
     void OnEnable()
     {
-        if (statusText != null) statusText.text = "QUICK MATCH pairs you with a random player.\nOr share a code to play with someone you know.";
+        if (statusText != null) statusText.text = "Create a lobby and send your friend the code.";
         if (!readyBuilt) BuildReadyUI();
     }
 
@@ -35,15 +35,9 @@ public class LobbyUI : MonoBehaviour
         if (SessionManager.Instance != null) SessionManager.Instance.CreateLobby();
     }
 
-    // Random matchmaking. Wired to the QUICK MATCH button.
-    public void QuickMatch()
-    {
-        if (SessionManager.Instance != null) SessionManager.Instance.QuickMatch();
-    }
-
-    // Offer to friend whoever we just matched with. Only meaningful for
-    // strangers, so the button hides itself once they are a friend or a request
-    // is already in flight.
+    // Offer to friend whoever is in the lobby with us. Only meaningful for
+    // someone you joined by code who is not yet a friend, so the button hides
+    // itself once they are a friend or a request is already in flight.
     public async void SendFriendRequestToPartner()
     {
         var sm = SessionManager.Instance;
@@ -190,23 +184,22 @@ public class LobbyUI : MonoBehaviour
         var card = transform.Find("Card") as RectTransform;
         if (card != null) host = card;
 
-        // These y values assume the 840px-tall lobby card with the scene rows
-        // shifted up to make room for QUICK MATCH. The block sits below the LAN
-        // row (bottom edge -129) and above BackButton (top edge -348); changing
-        // the card height or the scene layout means recomputing all of them.
+        // These y values assume the 768px-tall lobby card. The block sits below
+        // the LAN row (bottom edge -93) and above BackButton (top edge -312);
+        // changing the card height or the scene layout means recomputing all of them.
         addFriendButton = MakeButton(host, "AddFriendButton", "+  ADD FRIEND",
-                                     new Vector2(0f, -160f), new Vector2(240f, 44f),
+                                     new Vector2(0f, -124f), new Vector2(240f, 44f),
                                      new Color(0.20f, 0.45f, 0.75f), 19f,
                                      SendFriendRequestToPartner, out addFriendLabel);
         addFriendButton.gameObject.SetActive(false);
 
-        readyStateText = MakeText(host, "ReadyState", 22f, new Vector2(0f, -210f),
+        readyStateText = MakeText(host, "ReadyState", 22f, new Vector2(0f, -174f),
                                   new Vector2(640f, 30f), new Color(0.85f, 0.88f, 0.93f));
-        countdownText = MakeText(host, "Countdown", 26f, new Vector2(0f, -320f),
+        countdownText = MakeText(host, "Countdown", 26f, new Vector2(0f, -284f),
                                  new Vector2(700f, 34f), new Color(0.35f, 0.9f, 0.45f));
 
         readyButton = MakeButton(host, "ReadyButton", "READY",
-                                 new Vector2(0f, -262f), new Vector2(260f, 56f),
+                                 new Vector2(0f, -226f), new Vector2(260f, 56f),
                                  ReadyOff, 24f, ToggleReady, out readyButtonLabel);
         readyButtonBg = readyButton.GetComponent<Image>();
 
