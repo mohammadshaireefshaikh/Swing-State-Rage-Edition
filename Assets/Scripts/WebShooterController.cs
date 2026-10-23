@@ -8,37 +8,18 @@ public class WebShooterController : MonoBehaviour
     public Transform leftHand;
     public Transform rightHand;
 
-    public float maxWebRange = 15f;
-    public float pullSpeed = 6f;
-    public float slackSpeed = 6f;
-    public float spring = 60f;
-    public float damper = 8f;
-
-    [Header("Feature toggles")]
-    [Tooltip("Web snaps if rock comes between your hand and the anchor.")]
-    public bool cutWebOnObstruction = true;
-    [Tooltip("Stop reeling before the body is winched into the rock face.")]
-    public bool keepRopeDistance = true;
-    [Tooltip("A / D pump the swing sideways. The Settings menu can also disable this.")]
-    public bool swingKeys = true;
-
-    [Header("Rope realism")]
-    public float ropeClearance = 0.5f; // obstruction check stops short of the anchor
-    public float minRopeLength = 2f;   // used when Keep Rope Distance is on
-
-    [Header("Swing input (A / D)")]
-    public float swingForce = 14f;
+    // Tunables live in GameConfig (Assets/Resources/GameConfig.asset).
 
     // Shortest allowed rope. Falls back to a token gap when the clearance
     // feature is switched off, so the joint still can't collapse to zero.
-    float MinRope { get { return keepRopeDistance ? minRopeLength : 0.5f; } }
-
-    [Header("Speed limits")]
-    // Reeling pumps energy into the pendulum on every swing. With nothing to
-    // bleed it off the player accelerates without bound, so these cap it.
-    public float maxSpeed = 18f;       // overall speed cap
-    public float maxClimbSpeed = 11f;  // separate, tighter cap on upward speed
-    public float ropeDrag = 0.4f;      // energy bled off per second while attached
+    float MinRope
+    {
+        get
+        {
+            var cfg = GameConfig.Current;
+            return cfg.keepRopeDistance ? cfg.minRopeLength : 0.5f;
+        }
+    }
 
     Rigidbody rb;
     SpringJoint leftJoint;
@@ -101,6 +82,10 @@ public class WebShooterController : MonoBehaviour
         prevVLeft = vLeftHand;
         prevVRight = vRightHand;
 
+        var cfg = GameConfig.Current;
+        float pullSpeed = cfg.pullSpeed;
+        float slackSpeed = cfg.slackSpeed;
+
         // Reel: keyboard is per-rope (W/S left, Q/E right); the joystick reels
         // BOTH ropes at once, scaled by how far it is pushed.
         if (leftJoint != null)
@@ -120,7 +105,7 @@ public class WebShooterController : MonoBehaviour
             if (rightJoint != null) Reel(rightJoint, delta);
         }
 
-        if (cutWebOnObstruction)
+        if (cfg.cutWebOnObstruction)
         {
             CheckRopeObstruction(ref leftJoint, leftHand != null ? leftHand : transform);
             CheckRopeObstruction(ref rightJoint, rightHand != null ? rightHand : transform);
@@ -140,6 +125,7 @@ public class WebShooterController : MonoBehaviour
         Vector3 to = joint.connectedAnchor - origin;
         to.z = 0f;
         float dist = to.magnitude;
+        float ropeClearance = GameConfig.Current.ropeClearance;
         if (dist <= ropeClearance) return;
 
         // Stop short of the anchor so the surface we're attached to doesn't
@@ -152,30 +138,36 @@ public class WebShooterController : MonoBehaviour
     {
         if (rb == null) return;
         Vector3 v = rb.linearVelocity;
+        var cfg = GameConfig.Current;
+
+        // Joints only take spring/damper when created, so push them every
+        // step or a mid-swing config edit wouldn't be felt until re-attach.
+        if (leftJoint != null) { leftJoint.spring = cfg.spring; leftJoint.damper = cfg.damper; }
+        if (rightJoint != null) { rightJoint.spring = cfg.spring; rightJoint.damper = cfg.damper; }
 
         // A / D pump the swing sideways, like kicking your legs on a swing.
         // Optional: toggled in the settings menu.
         bool attached = leftJoint != null || rightJoint != null;
-        if (attached && swingKeys && SettingsManager.SwingKeysEnabled)
+        if (attached && cfg.swingKeys && SettingsManager.SwingKeysEnabled)
         {
             float lateral = 0f;
             if (Input.GetKey(KeyCode.A)) lateral -= 1f;
             if (Input.GetKey(KeyCode.D)) lateral += 1f;
             if (lateral != 0f)
-                rb.AddForce(Vector3.right * lateral * swingForce, ForceMode.Acceleration);
+                rb.AddForce(Vector3.right * lateral * cfg.swingForce, ForceMode.Acceleration);
         }
 
         // Light drag only while a web is attached: keeps swings lively but
         // stops each pump from stacking onto the last.
-        if (attached && ropeDrag > 0f)
-            v -= v * ropeDrag * Time.fixedDeltaTime;
+        if (attached && cfg.ropeDrag > 0f)
+            v -= v * cfg.ropeDrag * Time.fixedDeltaTime;
 
         // Cap climb separately — this is what stops "hold W and rocket away".
-        if (v.y > maxClimbSpeed) v.y = maxClimbSpeed;
+        if (v.y > cfg.maxClimbSpeed) v.y = cfg.maxClimbSpeed;
 
         // Overall cap (also limits horizontal fling speed).
         float speed = v.magnitude;
-        if (speed > maxSpeed) v *= maxSpeed / speed;
+        if (speed > cfg.maxSpeed) v *= cfg.maxSpeed / speed;
 
         rb.linearVelocity = v;
     }
@@ -191,8 +183,9 @@ public class WebShooterController : MonoBehaviour
         Vector3 dir = AimDir(origin);
         if (dir == Vector3.zero) return;
 
+        var cfg = GameConfig.Current;
         RaycastHit hit;
-        if (Physics.Raycast(origin, dir, out hit, maxWebRange))
+        if (Physics.Raycast(origin, dir, out hit, cfg.maxWebRange))
         {
             Vector3 anchorPoint = hit.point;
             anchorPoint.z = 0f;
@@ -202,8 +195,8 @@ public class WebShooterController : MonoBehaviour
             Vector3 localHand = transform.InverseTransformPoint(hand.position);
             localHand.z = 0f;
             joint.anchor = localHand;
-            joint.spring = spring;
-            joint.damper = damper;
+            joint.spring = cfg.spring;
+            joint.damper = cfg.damper;
             joint.maxDistance = Mathf.Max(MinRope, Vector3.Distance(origin, anchorPoint) * 0.9f);
             joint.minDistance = MinRope;
         }
@@ -218,7 +211,7 @@ public class WebShooterController : MonoBehaviour
 
     void Reel(SpringJoint joint, float delta)
     {
-        joint.maxDistance = Mathf.Clamp(joint.maxDistance + delta * Time.deltaTime, MinRope, maxWebRange);
+        joint.maxDistance = Mathf.Clamp(joint.maxDistance + delta * Time.deltaTime, MinRope, GameConfig.Current.maxWebRange);
     }
 
     void UpdateLine(LineRenderer line, Transform hand, SpringJoint joint)

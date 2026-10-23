@@ -3,14 +3,10 @@ using UnityEngine;
 
 // The "joined string" between the two players. Draws a rope line between
 // both networked players and pulls the LOCAL player back when the rope is
-// stretched past tetherLength. Each client only applies force to its own
-// body (owner-authoritative physics), so both feel the tug.
+// stretched past GameConfig.tetherRestLength. Each client only applies force
+// to its own body (owner-authoritative physics), so both feel the tug.
 public class PlayerTether : NetworkBehaviour
 {
-    public float tetherLength = 12f;   // rope goes taut past this: spring pulls you back
-    public float maxTetherLength = 18f; // hard cap: you physically cannot get further apart
-    public float pullStrength = 30f;
-
     LineRenderer line;
     Rigidbody rb;
     Transform other;
@@ -77,18 +73,19 @@ public class PlayerTether : NetworkBehaviour
         float dist = toOther.magnitude;
         if (dist < 0.001f) return;
         Vector3 dirToOther = toOther / dist;
+        var cfg = GameConfig.Current;
 
         // Soft zone: rope is taut, spring pulls you back toward your partner.
-        float stretch = dist - tetherLength;
+        float stretch = dist - cfg.tetherRestLength;
         if (stretch > 0f)
-            rb.AddForce(dirToOther * stretch * pullStrength);
+            rb.AddForce(dirToOther * stretch * cfg.tetherPullStrength);
 
-        // Hard cap: rope cannot stretch past maxTetherLength. Snap the position
+        // Hard cap: rope cannot stretch past tetherMaxLength. Snap the position
         // back onto the limit and kill only the outward part of the velocity so
         // motion along the rope arc still feels smooth.
-        if (dist > maxTetherLength)
+        if (dist > cfg.tetherMaxLength)
         {
-            transform.position += dirToOther * (dist - maxTetherLength);
+            transform.position += dirToOther * (dist - cfg.tetherMaxLength);
             float outward = Vector3.Dot(rb.linearVelocity, -dirToOther);
             if (outward > 0f) rb.linearVelocity += dirToOther * outward;
         }

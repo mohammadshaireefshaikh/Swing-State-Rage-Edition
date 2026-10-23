@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d8dbc32591cebdc6549531cd51c5eb0, type: 3}
+  m_Name: GameConfig
+  m_EditorClassIdentifier: Assembly-CSharp::GameConfig
+  maxWebRange: 10
+  pullSpeed: 6
+  slackSpeed: 6
+  spring: 60
+  damper: 8
+  cutWebOnObstruction: 0
+  ropeClearance: 0.5
+  keepRopeDistance: 0
+  minRopeLength: 2
+  swingKeys: 1
+  swingForce: 10
+  maxSpeed: 18
+  maxClimbSpeed: 11
+  ropeDrag: 0.4
+  tetherRestLength: 12
+  tetherMaxLength: 18
+  tetherPullStrength: 30
+  scorePerUnit: 10
+  fallThreshold: 20

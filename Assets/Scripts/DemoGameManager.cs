@@ -6,9 +6,6 @@ using UnityEngine;
 // height. Checkpoint/respawn/goal logic was removed for endless mode.
 public class DemoGameManager : MonoBehaviour
 {
-    public float scorePerUnit = 10f;   // score points per world unit climbed
-    public float fallThreshold = 12f;  // fall this far below your peak = game over
-
     public static event Action<int> ScoreChanged;        // live score
     public static event Action<int, int, bool> GameOver; // score, highScore, isNewHigh
 
@@ -30,15 +27,16 @@ public class DemoGameManager : MonoBehaviour
     {
         if (over) return;
 
+        var cfg = GameConfig.Current;
         float y = transform.position.y;
         if (y > peakY)
         {
             peakY = y;
-            int s = Mathf.FloorToInt((peakY - startY) * scorePerUnit);
+            int s = Mathf.FloorToInt((peakY - startY) * cfg.scorePerUnit);
             if (s > score) { score = s; ScoreChanged?.Invoke(score); }
         }
 
-        if (y < peakY - fallThreshold)
+        if (y < peakY - cfg.fallThreshold)
             EndGame();
     }
 
