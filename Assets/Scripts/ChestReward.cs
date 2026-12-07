@@ -95,7 +95,8 @@ public class ChestReward : MonoBehaviour
         for (int i = 0; i < 9 && !skip; i++)
         {
             var s = LobbyUI.MakeText(card, "Star", 44f, chest.anchoredPosition, new Vector2(60f, 60f), Gold);
-            s.text = "\u2605";
+            s.text = "*"; // the game font has no star glyph (it drew an empty box)
+            s.fontStyle = FontStyles.Bold;
             stars.Add(s.rectTransform);
             float a = (20f + i * 17.5f) * Mathf.Deg2Rad; // a fan upward
             dirs.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(230f, 380f));
