@@ -17,7 +17,7 @@ MonoBehaviour:
   pullSpeed: 6
   slackSpeed: 6
   spring: 60
-  damper: 8
+  damper: 16.77
   cutWebOnObstruction: 0
   ropeClearance: 0.5
   keepRopeDistance: 0
