@@ -87,14 +87,103 @@ public class SettingsManager : MonoBehaviour
         Row(card, -41f, () => "SWING WITH Q / E:  " + OnOff(P.qeKeys) + (P.qeKeys ? "   (easier)" : ""), () => P.qeKeys = !P.qeKeys);
         Row(card, -99f, () => "REDUCED MOTION:  " + OnOff(P.reducedMotion), () => P.reducedMotion = !P.reducedMotion);
 
-        // Policy links in a new strip along the bottom: the card grows down
-        // only, and everything already on it stays where it was on screen.
-        const float Strip = 64f;
+        // Policy links and DELETE ACCOUNT in a new strip along the bottom: the
+        // card grows down only, and everything already on it stays put.
+        const float Strip = 120f;
         card.sizeDelta += new Vector2(0f, Strip);
         card.anchoredPosition -= new Vector2(0f, Strip * 0.5f);
         foreach (RectTransform child in card) child.anchoredPosition += new Vector2(0f, Strip * 0.5f);
         var canvas = card.GetComponentInParent<Canvas>();
-        if (canvas != null) Legal.AddLinks(card, canvas.rootCanvas.transform, new Vector2(0f, -card.sizeDelta.y * 0.5f + 34f));
+        if (canvas == null) return;
+        Transform screen = canvas.rootCanvas.transform;
+        float bottom = -card.sizeDelta.y * 0.5f;
+        Legal.AddLinks(card, screen, new Vector2(0f, bottom + 92f));
+        LobbyUI.MakeButton(card, "DeleteAccount", "DELETE ACCOUNT", new Vector2(0f, bottom + 36f), new Vector2(500f, 44f),
+            new Color(0.45f, 0.08f, 0.08f), 18f, () => ConfirmDelete(screen), out _);
+    }
+
+    // ---------------------------------------------------------- delete account
+
+    // Step one: a full-screen warning. Nothing is deleted until DELETE FOREVER.
+    void ConfirmDelete(Transform screen)
+    {
+        var root = new GameObject("DeleteConfirm", typeof(RectTransform));
+        root.transform.SetParent(screen, false);
+        var rt = (RectTransform)root.transform;
+        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+        root.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.85f);
+
+        var box = new GameObject("Box", typeof(RectTransform));
+        box.transform.SetParent(root.transform, false);
+        ((RectTransform)box.transform).sizeDelta = new Vector2(680f, 380f);
+        box.AddComponent<Image>().color = new Color(0.08f, 0.09f, 0.12f, 1f);
+
+        var title = LobbyUI.MakeText(box.transform, "Title", 34f, new Vector2(0f, 135f), new Vector2(620f, 50f), new Color(1f, 0.4f, 0.4f));
+        title.text = "<b>DELETE ACCOUNT?</b>";
+        var body = LobbyUI.MakeText(box.transform, "Body", 22f, new Vector2(0f, 35f), new Vector2(620f, 140f), Color.white);
+        body.text = "This permanently deletes your account, level, scores, coins, paint and friends list. " +
+                    "It cannot be undone, and the username may not come back.";
+        body.textWrappingMode = TextWrappingModes.Normal;
+
+        Button yes = null, no = null;
+        yes = LobbyUI.MakeButton(box.transform, "Yes", "DELETE FOREVER", new Vector2(-150f, -120f), new Vector2(270f, 64f),
+            new Color(0.7f, 0.1f, 0.1f), 22f, () =>
+            {
+                yes.interactable = no.interactable = false;
+                body.text = "Deleting your account...";
+                DeleteAccount(root, body, yes, no);
+            }, out _);
+        no = LobbyUI.MakeButton(box.transform, "No", "CANCEL", new Vector2(150f, -120f), new Vector2(270f, 64f),
+            new Color(0.25f, 0.27f, 0.33f), 22f, () => Destroy(root), out _);
+    }
+
+    // Step two. Order matters: everything tied to the account is removed while
+    // still signed in, and the account itself goes last.
+    async void DeleteAccount(GameObject popup, TMP_Text body, Button yes, Button no)
+    {
+        if (AuthManager.Instance == null || !AuthManager.Instance.IsSignedIn)
+        {
+            body.text = "You need to be online and signed in to delete your account.";
+            no.interactable = true;
+            return;
+        }
+        if (pendingSave != null && runner != null) { runner.StopCoroutine(pendingSave); pendingSave = null; }
+
+        CoopRunGuard.DropSession(); // leave any lobby first
+        if (FriendsManager.Instance != null)
+        {
+            var fm = FriendsManager.Instance;
+            var others = new System.Collections.Generic.List<string>();
+            foreach (var r in fm.Friends) if (r != null) others.Add(r.Id);
+            foreach (var r in fm.Incoming) if (r != null) others.Add(r.Id);
+            foreach (var r in fm.Outgoing) if (r != null) others.Add(r.Id);
+            foreach (string id in others)
+            {
+                try { await Unity.Services.Friends.FriendsService.Instance.DeleteRelationshipAsync(id); }
+                catch (System.Exception e) { Debug.LogWarning("Friend removal failed: " + e.Message); }
+            }
+        }
+        if (CloudSaveManager.Instance != null) await CloudSaveManager.Instance.DeleteCloud();
+
+        try
+        {
+            await Unity.Services.Authentication.AuthenticationService.Instance.DeleteAccountAsync();
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning("Account delete failed: " + e.Message);
+            if (body != null) body.text = "Could not delete the account. Check your connection and try again, " +
+                                          "or email " + Legal.Contact + ".";
+            if (yes != null) yes.interactable = true;
+            if (no != null) no.interactable = true;
+            return;
+        }
+
+        // Gone on the server: now forget it on this device too.
+        if (AuthManager.Instance != null) AuthManager.Instance.Logout();
+        ProfileManager.ResetLocal(); // does not push, so nothing goes back up
+        SceneManager.LoadScene(LoginSceneName);
     }
 
     // Read fresh every time: a cloud pull swaps the whole profile object.
