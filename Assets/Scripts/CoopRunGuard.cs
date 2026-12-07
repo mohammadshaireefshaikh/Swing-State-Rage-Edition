@@ -136,9 +136,15 @@ public class CoopRunGuard : MonoBehaviour
         if (InNetworkedRun && !leaving) GoOffline("CONNECTION LOST");
     }
 
+    // Leaving the session is what stops the network: Unity's session code
+    // owns the NetworkManager and logs an error if it is shut down under it.
+    // Only a network with no session (LAN) is shut down directly.
     static void DropSession()
     {
-        if (SessionManager.Instance != null) SessionManager.Instance.LeaveLobby();
+        bool hadSession = SessionManager.Instance != null && SessionManager.Instance.InLobby;
+        if (hadSession) SessionManager.Instance.LeaveLobby();
+        var nm = NetworkManager.Singleton;
+        if (!hadSession && nm != null && nm.IsListening) nm.Shutdown();
         NetworkPlayerSetup.ClearPartner();
         MultiplayerConfig.Reset();
     }
@@ -148,8 +154,6 @@ public class CoopRunGuard : MonoBehaviour
     {
         InNetworkedRun = false;
         DropSession();
-        var nm = NetworkManager.Singleton;
-        if (nm != null && nm.IsListening) nm.Shutdown();
 
         if (GameFlow.Instance == null)
         {
@@ -175,11 +179,12 @@ public class CoopRunGuard : MonoBehaviour
 
     IEnumerator TearDownThenMenu()
     {
-        var nm = NetworkManager.Singleton;
-        if (nm != null && nm.IsListening) nm.Shutdown();
-        // Release the relay lobby too, or the code stays alive and re-joinable.
+        // Also releases the relay lobby, or the code stays alive and re-joinable.
         DropSession();
-        while (nm != null && nm.ShutdownInProgress) yield return null;
+        var nm = NetworkManager.Singleton;
+        float giveUp = Time.unscaledTime + 5f;
+        while (nm != null && (nm.IsListening || nm.ShutdownInProgress) && Time.unscaledTime < giveUp) yield return null;
+        if (nm != null && nm.IsListening) nm.Shutdown(); // the session never let go
         SceneManager.LoadScene(MenuScene);
     }
 

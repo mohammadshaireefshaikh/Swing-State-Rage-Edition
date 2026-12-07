@@ -1,7 +1,14 @@
 fileFormatVersion: 2
 guid: 4156215c5e6d2734283fdb349e5032df
+AssetOrigin:
+  serializedVersion: 1
+  productId: 389802
+  packageName: Free Pack - Stick Man
+  packageVersion: 1.0
+  assetPath: Assets/PolyOne/Free Stickman/Model/Free Pack - Stick Man.fbx
+  uploadId: 943492
 ModelImporter:
-  serializedVersion: 22200
+  serializedVersion: 24200
   internalIDToNameTable: []
   externalObjects: {}
   materials:
@@ -16,9 +23,6 @@ ModelImporter:
     optimizeGameObjects: 0
     removeConstantScaleCurves: 0
     motionNodeName: 
-    rigImportErrors: "Invalid Avatar Rig Configuration. Missing or invalid transform:\n\tRequired
-      human bone 'LeftFoot' not found\n"
-    rigImportWarnings: 
     animationImportErrors: 
     animationImportWarnings: 
     animationRetargetingWarnings: 
@@ -33,7 +37,7 @@ ModelImporter:
     extraExposedTransformPaths: []
     extraUserProperties: []
     clipAnimations: []
-    isReadable: 0
+    isReadable: 1
   meshes:
     lODScreenPercentages: []
     globalScale: 1
@@ -59,6 +63,9 @@ ModelImporter:
     maxBonesPerVertex: 4
     minBoneWeight: 0.001
     optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
     meshOptimizationFlags: -1
     indexFormat: 0
     secondaryUVAngleDistortion: 8
@@ -252,8 +259,7 @@ ModelImporter:
     - name: Root
       parentName: Free Pack - Stick Man(Clone)
       position: {x: 0.0000002176436, y: 0.81556773, z: -0.0029414736}
-      rotation: {x: 0.0000000029612588, y: 0.00000005867413, z: -0.0000022154666,
-        w: 1}
+      rotation: {x: 0.0000000029612588, y: 0.00000005867413, z: -0.0000022154666, w: 1}
       scale: {x: 1, y: 1, z: 1}
     - name: LeftUpLeg
       parentName: Root
@@ -384,10 +390,3 @@ ModelImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 389802
-  packageName: Free Pack - Stick Man
-  packageVersion: 1.0
-  assetPath: Assets/PolyOne/Free Stickman/Model/Free Pack - Stick Man.fbx
-  uploadId: 943492

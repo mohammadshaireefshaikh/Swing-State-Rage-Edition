@@ -26,7 +26,7 @@ public static class Net
         handlers[name] = (ulong _, FastBufferReader r) =>
         {
             r.ReadValueSafe(out int n);
-            var v = new double[Math.Min(n, 16)];
+            var v = new double[Math.Clamp(n, 0, 16)]; // count comes from the other machine
             for (int i = 0; i < v.Length; i++) r.ReadValueSafe(out v[i]);
             handler(v);
         };

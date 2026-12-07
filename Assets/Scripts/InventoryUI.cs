@@ -31,7 +31,7 @@ public class InventoryUI : MonoBehaviour
             selectedLabel.text = "SELECTED:  " + CharacterColors.Names[current].ToUpper();
 
         GameObject menuChar = GameObject.Find("MenuCharacter");
-        if (menuChar != null) CharacterColors.Apply(menuChar, current);
+        if (menuChar != null) Paint.Apply(menuChar, current, ProfileManager.Profile.paint);
 
         // If we're in an online lobby the visible body is a networked player;
         // push the new color through its synced variable so the friend sees it.

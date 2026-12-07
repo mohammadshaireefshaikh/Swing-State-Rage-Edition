@@ -9,6 +9,9 @@ public class NetworkPlayerSetup : NetworkBehaviour
 {
     readonly NetworkVariable<int> colorIndex = new NetworkVariable<int>(
         0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    // Painted body parts (Paint.cs): 36 characters, so it fits a 64-byte string.
+    readonly NetworkVariable<FixedString64Bytes> paint = new NetworkVariable<FixedString64Bytes>(
+        default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     readonly NetworkVariable<FixedString64Bytes> playerName = new NetworkVariable<FixedString64Bytes>(
         default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     // Unity Authentication PlayerId. Replicated because it is the only stable
@@ -53,7 +56,8 @@ public class NetworkPlayerSetup : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        colorIndex.OnValueChanged += (_, v) => CharacterColors.Apply(gameObject, v);
+        colorIndex.OnValueChanged += (_, v) => ApplyLook();
+        paint.OnValueChanged += (_, v) => ApplyLook();
         playerName.OnValueChanged += (_, v) =>
         {
             UpdateNameLabel(v.ToString());
@@ -81,6 +85,7 @@ public class NetworkPlayerSetup : NetworkBehaviour
         if (IsOwner)
         {
             colorIndex.Value = ProfileManager.Profile.colorIndex;
+            paint.Value = SafePaint();
             playerName.Value = ProfileManager.Profile.playerName;
             if (AuthManager.Instance != null && !string.IsNullOrEmpty(AuthManager.Instance.PlayerId))
                 authId.Value = AuthManager.Instance.PlayerId;
@@ -98,7 +103,7 @@ public class NetworkPlayerSetup : NetworkBehaviour
             if (rules != null) rules.enabled = false;
         }
 
-        CharacterColors.Apply(gameObject, colorIndex.Value);
+        ApplyLook();
         CreateNameLabel();
         UpdateNameLabel(playerName.Value.ToString());
 
@@ -154,7 +159,18 @@ public class NetworkPlayerSetup : NetworkBehaviour
     // Menu inventory calls this so a color picked mid-lobby replicates.
     public void RefreshColorFromProfile()
     {
-        if (IsOwner) colorIndex.Value = ProfileManager.Profile.colorIndex;
+        if (!IsOwner) return;
+        colorIndex.Value = ProfileManager.Profile.colorIndex;
+        paint.Value = SafePaint();
+    }
+
+    void ApplyLook() { Paint.Apply(gameObject, colorIndex.Value, paint.Value.ToString()); }
+
+    // Anything that is not a well-formed paint string travels as "not painted".
+    static string SafePaint()
+    {
+        string p = ProfileManager.Profile.paint;
+        return Paint.Valid(p) ? p : "";
     }
 
     void EnableAsLocalPlayer()

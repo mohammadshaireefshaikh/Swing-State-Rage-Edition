@@ -101,6 +101,17 @@ public class MainMenuUI : MonoBehaviour
                 rt.sizeDelta = mp.sizeDelta;   // same footprint: never covers the party slots
                 rt.anchoredPosition = mp.anchoredPosition + new Vector2(0f, mp.sizeDelta.y + 12f);
             }
+
+            // PAINT: body-part colours, bought with coins.
+            var ws = homePanel.transform.Find("WORKSHOPButton") as RectTransform;
+            if (ws != null)
+            {
+                var btn = LobbyUI.MakeButton(homePanel.transform, "PaintButton", "PAINT",
+                    Vector2.zero, ws.sizeDelta, new Color(0.55f, 0.30f, 0.70f), 15f, OpenPaint, out _);
+                var rt = (RectTransform)btn.transform;
+                rt.anchorMin = ws.anchorMin; rt.anchorMax = ws.anchorMax; rt.pivot = ws.pivot;
+                rt.anchoredPosition = ws.anchoredPosition + new Vector2(0f, ws.sizeDelta.y + 12f);
+            }
         }
         // Came back from a run by pressing RETRY: ready up straight away.
         if (ReadyUpController.ReadyOnReturn)
@@ -111,7 +122,7 @@ public class MainMenuUI : MonoBehaviour
         ShowHome();
         // Apply the saved color to the lobby character on boot.
         GameObject menuChar = GameObject.Find("MenuCharacter");
-        if (menuChar != null) CharacterColors.Apply(menuChar, ProfileManager.Profile.colorIndex);
+        if (menuChar != null) Paint.Apply(menuChar, ProfileManager.Profile.colorIndex, ProfileManager.Profile.paint);
 
         // Application.Quit() is a no-op in a browser tab, so an EXIT button
         // there is a button that visibly does nothing. Hide it rather than ship
@@ -139,6 +150,15 @@ public class MainMenuUI : MonoBehaviour
                              characterPanel, friendsPanel };
         foreach (GameObject p in all)
             if (p != null) p.SetActive(p == active);
+    }
+
+    void OpenPaint()
+    {
+        var canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = GetComponentInChildren<Canvas>();
+        if (canvas == null) return;
+        SetPanels(null);
+        PaintUI.Open(canvas, ShowHome);
     }
 
     public void ShowHome() { SetPanels(homePanel); }

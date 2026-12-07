@@ -46,7 +46,7 @@ public class PlayerProfile
     public int coopHighScore = 0;    // highScore above stays the solo best
     public bool rightHand = true;    // which hand shoots the web
     public bool reelKeys = true;     // W/S reel. Off = harder
-    public bool qeKeys = false;      // Q/E swing left/right. On = easier
+    public bool qeKeys = true;       // Q/E swing left/right, as in the earlier build. Off = harder
     public bool reducedMotion = false;
     // Painted skin: one "RRGGBB" per body part (PaintUI.Parts order), "" = not painted.
     public string paint = "";
@@ -230,6 +230,8 @@ public static class ProfileManager
     public static void AddRunScore(int score)
     {
         var p = Profile;
+        // Profiles from before the total existed keep the level they had.
+        if (p.totalScore < (long)p.level * ScorePerLevel) p.totalScore = (long)p.level * ScorePerLevel;
         p.totalScore += Mathf.Max(0, score);
         p.level = (int)Math.Min(MaxLevel, p.totalScore / ScorePerLevel);
         p.xp = p.level >= MaxLevel ? ScorePerLevel : (int)(p.totalScore % ScorePerLevel);

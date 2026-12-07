@@ -27,7 +27,7 @@ public class NetworkBootstrap : MonoBehaviour
         {
             // Offline player also wears the profile color.
             if (offlinePlayer != null)
-                CharacterColors.Apply(offlinePlayer, ProfileManager.Profile.colorIndex);
+                Paint.Apply(offlinePlayer, ProfileManager.Profile.colorIndex, ProfileManager.Profile.paint);
             return;
         }
 
