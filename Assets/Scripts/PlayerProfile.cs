@@ -46,7 +46,7 @@ public class PlayerProfile
     public int coopHighScore = 0;    // highScore above stays the solo best
     public bool rightHand = true;    // which hand shoots the web
     public bool reelKeys = true;     // W/S reel. Off = harder
-    public bool qeKeys = true;       // Q/E swing left/right, as in the earlier build. Off = harder
+    public bool qeKeys = false;      // Q/E swing left/right. On = easier
     public bool reducedMotion = false;
     // Painted skin: one "RRGGBB" per body part (PaintUI.Parts order), "" = not painted.
     public string paint = "";

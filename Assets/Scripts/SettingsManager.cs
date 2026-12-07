@@ -84,7 +84,7 @@ public class SettingsManager : MonoBehaviour
 
         Row(card, 75f, () => "WEB HAND:  " + (P.rightHand ? "RIGHT" : "LEFT"), () => P.rightHand = !P.rightHand);
         Row(card, 17f, () => "REEL WITH W / S:  " + OnOff(P.reelKeys) + (P.reelKeys ? "" : "   (harder)"), () => P.reelKeys = !P.reelKeys);
-        Row(card, -41f, () => "SWING WITH Q / E:  " + OnOff(P.qeKeys) + (P.qeKeys ? "" : "   (harder)"), () => P.qeKeys = !P.qeKeys);
+        Row(card, -41f, () => "SWING WITH Q / E:  " + OnOff(P.qeKeys) + (P.qeKeys ? "   (easier)" : ""), () => P.qeKeys = !P.qeKeys);
         Row(card, -99f, () => "REDUCED MOTION:  " + OnOff(P.reducedMotion), () => P.reducedMotion = !P.reducedMotion);
     }
 
@@ -144,8 +144,7 @@ public class SettingsManager : MonoBehaviour
 
         // A live lobby must not survive into the login screen — NetworkManager
         // is DontDestroyOnLoad, so without this the next player inherits it.
-        var nm = NetworkManager.Singleton;
-        if (nm != null && nm.IsListening) nm.Shutdown();
+        CoopRunGuard.DropSession();
 
         if (AuthManager.Instance != null) AuthManager.Instance.Logout();
         else SessionCache.Clear();

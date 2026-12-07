@@ -139,7 +139,7 @@ public class CoopRunGuard : MonoBehaviour
     // Leaving the session is what stops the network: Unity's session code
     // owns the NetworkManager and logs an error if it is shut down under it.
     // Only a network with no session (LAN) is shut down directly.
-    static void DropSession()
+    internal static void DropSession()
     {
         bool hadSession = SessionManager.Instance != null && SessionManager.Instance.InLobby;
         if (hadSession) SessionManager.Instance.LeaveLobby();
@@ -184,7 +184,6 @@ public class CoopRunGuard : MonoBehaviour
         var nm = NetworkManager.Singleton;
         float giveUp = Time.unscaledTime + 5f;
         while (nm != null && (nm.IsListening || nm.ShutdownInProgress) && Time.unscaledTime < giveUp) yield return null;
-        if (nm != null && nm.IsListening) nm.Shutdown(); // the session never let go
         SceneManager.LoadScene(MenuScene);
     }
 

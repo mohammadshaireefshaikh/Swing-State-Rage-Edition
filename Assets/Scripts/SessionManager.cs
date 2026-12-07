@@ -136,9 +136,7 @@ public class SessionManager : MonoBehaviour
         {
             if (session.Players.Count > 1) { Status = "Already in a lobby."; return; }
             // Alone in our own lobby (e.g. accepting an invite): close it first.
-            try { await session.LeaveAsync(); } catch { }
-            session = null;
-            gameStarted = false;
+            await Leave();
         }
         try
         {
@@ -159,11 +157,27 @@ public class SessionManager : MonoBehaviour
     public async void LeaveLobby()
     {
         if (session == null) return;
-        try { await session.LeaveAsync(); } catch { }
+        await Leave();
+        Status = "Left lobby.";
+    }
+
+    // The one way out of a session. Leaving it is what stops the network:
+    // Unity's session code owns the NetworkManager and logs an error if it is
+    // shut down underneath it. If the leave itself fails, the network is
+    // stopped here so nothing is left believing it is still online.
+    async Task Leave()
+    {
+        var s = session;
         session = null;
         gameStarted = false;
         IsQuickMatch = false;
-        Status = "Left lobby.";
+        if (s != null)
+        {
+            try { await s.LeaveAsync(); }
+            catch (Exception e) { Debug.LogWarning("Leaving the lobby failed: " + e.Message); }
+        }
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsListening) nm.Shutdown();
     }
 
     void Update()
