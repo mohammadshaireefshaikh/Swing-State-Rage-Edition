@@ -22,10 +22,15 @@ public class LoginUI : MonoBehaviour
 
     bool autoLoginRunning;
     TMP_Text autoText;
+    // Age and terms check for new accounts, plus the policy links.
+    bool agreed;
+    TMP_Text agreeText;
+    GameObject legalRow;
 
     void Start()
     {
         BuildAutoBanner();
+        BuildLegalRow();
         _ = TryAutoLogin();
     }
 
@@ -79,6 +84,7 @@ public class LoginUI : MonoBehaviour
     void ShowCard(bool show)
     {
         if (loginCard != null) loginCard.SetActive(show);
+        if (legalRow != null) legalRow.SetActive(show);
         if (autoText != null) autoText.transform.parent.gameObject.SetActive(!show);
     }
 
@@ -123,9 +129,44 @@ public class LoginUI : MonoBehaviour
         holder.SetActive(false);
     }
 
+    // Bottom of the login screen: the tick box SIGN UP needs, and links to
+    // the privacy policy and terms (readable before making an account).
+    void BuildLegalRow()
+    {
+        var canvas = GetComponentInChildren<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        legalRow = new GameObject("LegalRow", typeof(RectTransform));
+        legalRow.transform.SetParent(canvas.transform, false);
+        var rt = (RectTransform)legalRow.transform;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0f);
+        rt.anchoredPosition = new Vector2(0f, 30f);
+        rt.sizeDelta = new Vector2(900f, 120f);
+
+        LobbyUI.MakeButton(legalRow.transform, "AgeCheck", "", new Vector2(0f, 85f), new Vector2(860f, 48f),
+            new Color(0.12f, 0.14f, 0.2f, 0.92f), 19f, () => { agreed = !agreed; DrawAgree(); }, out agreeText);
+        DrawAgree();
+        Legal.AddLinks(legalRow.transform, canvas.transform, new Vector2(0f, 25f));
+        legalRow.SetActive(loginCard == null || loginCard.activeSelf);
+    }
+
+    void DrawAgree()
+    {
+        if (agreeText == null) return;
+        agreeText.text = (agreed ? "[ X ]" : "[    ]") + "   I am " + Legal.MinAge +
+                         " or older and agree to the Terms of Use and Privacy Policy";
+    }
+
     public async void OnSignUp()
     {
         if (!Ready()) return;
+        if (!agreed)
+        {
+            Say("To make an account, tick the box: you must be " + Legal.MinAge +
+                " or older and agree to the Terms and Privacy Policy.");
+            return;
+        }
         bool ok = await AuthManager.Instance.SignUp(usernameInput.text.Trim(), passwordInput.text);
         if (ok) await EnterGame();
     }

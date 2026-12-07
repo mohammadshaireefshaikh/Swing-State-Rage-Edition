@@ -86,6 +86,15 @@ public class SettingsManager : MonoBehaviour
         Row(card, 17f, () => "REEL WITH W / S:  " + OnOff(P.reelKeys) + (P.reelKeys ? "" : "   (harder)"), () => P.reelKeys = !P.reelKeys);
         Row(card, -41f, () => "SWING WITH Q / E:  " + OnOff(P.qeKeys) + (P.qeKeys ? "   (easier)" : ""), () => P.qeKeys = !P.qeKeys);
         Row(card, -99f, () => "REDUCED MOTION:  " + OnOff(P.reducedMotion), () => P.reducedMotion = !P.reducedMotion);
+
+        // Policy links in a new strip along the bottom: the card grows down
+        // only, and everything already on it stays where it was on screen.
+        const float Strip = 64f;
+        card.sizeDelta += new Vector2(0f, Strip);
+        card.anchoredPosition -= new Vector2(0f, Strip * 0.5f);
+        foreach (RectTransform child in card) child.anchoredPosition += new Vector2(0f, Strip * 0.5f);
+        var canvas = card.GetComponentInParent<Canvas>();
+        if (canvas != null) Legal.AddLinks(card, canvas.rootCanvas.transform, new Vector2(0f, -card.sizeDelta.y * 0.5f + 34f));
     }
 
     // Read fresh every time: a cloud pull swaps the whole profile object.
