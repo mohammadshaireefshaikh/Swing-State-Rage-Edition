@@ -88,6 +88,10 @@ public class PlayerSpawner : MonoBehaviour
             return;
 
         GameObject go = Instantiate(playerPrefab);
+        // Menu-scene run: start on the right stage on every machine, so the
+        // friend's body never sits on the host while its first position is in flight.
+        if (GameFlow.Instance != null)
+            go.transform.position = GameFlow.Instance.StagePos(clientId == NetworkManager.ServerClientId);
         go.GetComponent<NetworkObject>().SpawnAsPlayerObject(clientId);
     }
 }
