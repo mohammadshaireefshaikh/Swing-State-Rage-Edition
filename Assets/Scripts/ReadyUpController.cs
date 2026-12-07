@@ -46,6 +46,18 @@ public class ReadyUpController : MonoBehaviour
     // True when the countdown is the 30s grace timer rather than the 5s start.
     public static bool CountdownIsGrace { get; private set; }
 
+    // RETRY on the game over screen: ready up by itself once back in the lobby.
+    public static bool ReadyOnReturn;
+
+    // Host, when the pair comes back from a run: open the ready gate again.
+    public void ResetForLobby()
+    {
+        launched = false;
+        serverReady.Clear();
+        LocalReady = PartnerReady = false;
+        CancelCountdown();
+    }
+
     readonly Dictionary<ulong, bool> serverReady = new Dictionary<ulong, bool>();
     bool registered;
     bool launched;

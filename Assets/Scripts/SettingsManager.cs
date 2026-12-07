@@ -49,6 +49,7 @@ public class SettingsManager : MonoBehaviour
     void Start()
     {
         AudioListener.volume = ProfileManager.Profile.masterVolume;
+        BuildControlRows();
 
         if (volumeSlider != null)
         {
@@ -63,6 +64,41 @@ public class SettingsManager : MonoBehaviour
         }
 
         RefreshSessionInfo();
+    }
+
+    // PRD v2 control settings, built in code like the lobby's ready row. Each
+    // is one button that flips its value; all live in the profile, so they
+    // follow the account. The card grows to make room: rows above the middle
+    // move up, rows below move down, and the new ones fill the gap.
+    void BuildControlRows()
+    {
+        Transform anchor = swingKeysToggle != null ? swingKeysToggle.transform : volumeSlider != null ? volumeSlider.transform : null;
+        while (anchor != null && anchor.name != "Card") anchor = anchor.parent;
+        var card = anchor as RectTransform;
+        if (card == null) return;
+
+        const float Grow = 250f;
+        card.sizeDelta += new Vector2(0f, Grow);
+        foreach (RectTransform child in card)
+            child.anchoredPosition += new Vector2(0f, child.anchoredPosition.y >= 0f ? Grow * 0.5f : -Grow * 0.5f);
+
+        Row(card, 75f, () => "WEB HAND:  " + (P.rightHand ? "RIGHT" : "LEFT"), () => P.rightHand = !P.rightHand);
+        Row(card, 17f, () => "REEL WITH W / S:  " + OnOff(P.reelKeys) + (P.reelKeys ? "" : "   (harder)"), () => P.reelKeys = !P.reelKeys);
+        Row(card, -41f, () => "SWING WITH Q / E:  " + OnOff(P.qeKeys) + (P.qeKeys ? "   (easier)" : ""), () => P.qeKeys = !P.qeKeys);
+        Row(card, -99f, () => "REDUCED MOTION:  " + OnOff(P.reducedMotion), () => P.reducedMotion = !P.reducedMotion);
+    }
+
+    // Read fresh every time: a cloud pull swaps the whole profile object.
+    static PlayerProfile P => ProfileManager.Profile;
+
+    static string OnOff(bool on) { return on ? "ON" : "OFF"; }
+
+    static void Row(Transform card, float y, System.Func<string> label, System.Action flip)
+    {
+        TMP_Text text = null;
+        LobbyUI.MakeButton(card, "ControlRow", label(), new Vector2(0f, y), new Vector2(560f, 50f),
+            new Color(0.16f, 0.2f, 0.28f), 20f,
+            () => { flip(); text.text = label(); RequestSave(); }, out text);
     }
 
     public void SetVolume(float value) { MasterVolume = value; }

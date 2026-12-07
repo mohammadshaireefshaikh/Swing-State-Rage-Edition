@@ -42,8 +42,14 @@ public class EndlessUI : MonoBehaviour
     void OnGameOver(int score, int highScore, bool newHigh)
     {
         if (endPanel != null) endPanel.SetActive(true);
-        if (finalScoreText != null) finalScoreText.text = "SCORE  " + score;
-        if (highScoreText != null) highScoreText.text = "BEST  " + highScore;
+        if (finalScoreText != null) finalScoreText.text = "SCORE  0";
+        if (highScoreText != null) highScoreText.text = (DemoGameManager.LastRunCoop ? "CO-OP BEST  " : "SOLO BEST  ") + highScore;
+
+        // One chest per run, on this card (each co-op player sees their own).
+        var card = endPanel != null ? endPanel.transform.Find("Card") as RectTransform : null;
+        if (card != null && finalScoreText != null)
+            ChestReward.Show(card, finalScoreText, score, DemoGameManager.LastChestCoins, Net.Listening, Leave);
+        else if (finalScoreText != null) finalScoreText.text = "SCORE  " + score;
 
         if (newHighBadge != null)
         {
@@ -71,34 +77,32 @@ public class EndlessUI : MonoBehaviour
         t.localScale = Vector3.one;
     }
 
-    // Co-op: a local scene reload (Retry) would rip one client out of the
-    // shared session, and a bare Shutdown leaves the relay lobby joinable. Both
-    // buttons end the run for the pair the same way the pause menu does.
-    static bool LeaveCoopRun()
-    {
-        if (!CoopRunGuard.InNetworkedRun || CoopRunGuard.Instance == null) return false;
-        CoopRunGuard.Instance.LeaveRun();
-        return true;
-    }
-
-    // Button hooks.
+    // Button hooks. In a connected run both buttons take the PAIR back to
+    // the lobby, still connected (the host reloads it for both). RETRY also
+    // readies this player up, so two RETRY presses start the next run.
+    // Leaving the partner is the separate LEAVE button.
     public void Retry()
     {
-        if (LeaveCoopRun()) return;
-        // Solo run inside the menu scene: both buttons ease back to the menu.
-        if (GameFlow.Instance != null) { GameFlow.Instance.ReturnToMenu(); return; }
-        Time.timeScale = 1f;
-        UnityEngine.SceneManagement.SceneManager.LoadScene(
-            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+        ReadyUpController.ReadyOnReturn = Net.Listening;
+        ToMenu();
     }
 
     public void ToMenu()
     {
-        if (LeaveCoopRun()) return;
-        if (GameFlow.Instance != null) { GameFlow.Instance.ReturnToMenu(); return; }
+        if (GameFlow.Instance != null)
+        {
+            if (Net.Listening) GameFlow.Instance.BackToLobby();
+            else GameFlow.Instance.ReturnToMenu();
+            return;
+        }
+        // LAN run in GameScene: no lobby to go back to.
+        if (CoopRunGuard.InNetworkedRun && CoopRunGuard.Instance != null) { CoopRunGuard.Instance.LeaveRun(); return; }
         Time.timeScale = 1f;
-        var nm = Unity.Netcode.NetworkManager.Singleton;
-        if (nm != null && nm.IsListening) nm.Shutdown();
         UnityEngine.SceneManagement.SceneManager.LoadScene("MainMenu");
+    }
+
+    public void Leave()
+    {
+        if (CoopRunGuard.Instance != null) CoopRunGuard.Instance.LeaveRun();
     }
 }

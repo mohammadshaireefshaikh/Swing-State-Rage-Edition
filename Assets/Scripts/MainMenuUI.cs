@@ -17,9 +17,12 @@ public class MainMenuUI : MonoBehaviour
     public GameObject friendsPanel;
     public TMP_InputField addressInput;
 
-    TMP_Text startLabel;
+    TMP_Text startLabel, coinLabel, modeLabel;
     string startText;
     bool wasPartner;
+    int shownCoins = -1, shownLevel = -1;
+    GameObject leaveButton, invitePopup;
+    string shownStatus = "";
 
     // Co-op lobby: once a friend is in, both land on the home screen and the
     // START button becomes the READY toggle (with the countdown on it).
@@ -29,6 +32,28 @@ public class MainMenuUI : MonoBehaviour
         bool partner = nm != null && nm.IsListening && ReadyUpController.PartnerPresent;
         if (partner && !wasPartner) ShowHome();
         wasPartner = partner;
+
+        // Real coin balance and level (these labels used to be fixed text).
+        var p = ProfileManager.Profile;
+        if (coinLabel != null && p.coins != shownCoins) { shownCoins = p.coins; coinLabel.text = p.coins.ToString("N0"); }
+        if (modeLabel != null && p.level != shownLevel) { shownLevel = p.level; modeLabel.text = "TOWER  -  LEVEL " + p.level; }
+        if (leaveButton != null)
+        {
+            bool inLobby = (nm != null && nm.IsListening) || (SessionManager.Instance != null && SessionManager.Instance.InLobby);
+            if (leaveButton.activeSelf != inLobby) leaveButton.SetActive(inLobby);
+        }
+
+        // Lobby progress ("Searching...", "Joined!") as a toast on the home screen.
+        var sm = SessionManager.Instance;
+        if (sm != null && sm.Status != shownStatus)
+        {
+            shownStatus = sm.Status;
+            if (!string.IsNullOrEmpty(shownStatus) && homePanel != null && homePanel.activeSelf) ShowToast(shownStatus, 3f);
+        }
+
+        // A friend's invite: pop-up with ACCEPT and DECLINE.
+        if (FriendsManager.PendingInvite != null && invitePopup == null && !(GameFlow.Instance != null && GameFlow.Instance.Playing))
+            ShowInvite(FriendsManager.PendingInvite);
 
         if (startLabel == null) return;
         if (!partner) startLabel.text = startText;
@@ -45,6 +70,43 @@ public class MainMenuUI : MonoBehaviour
             var sb = homePanel.transform.Find("StartButton");
             if (sb != null) startLabel = sb.GetComponentInChildren<TMP_Text>(true);
             if (startLabel != null) startText = startLabel.text;
+            var coin = homePanel.transform.Find("CoinPill/Amount");
+            if (coin != null) coinLabel = coin.GetComponent<TMP_Text>();
+            var mode = homePanel.transform.Find("ModePill/Mode");
+            if (mode != null) modeLabel = mode.GetComponent<TMP_Text>();
+
+            // LEAVE: the only thing that splits a pair (or closes an empty
+            // lobby so START plays solo again). Sits above the mode pill.
+            if (sb != null)
+            {
+                var btn = LobbyUI.MakeButton(homePanel.transform, "LeaveLobbyButton", "LEAVE LOBBY",
+                    Vector2.zero, new Vector2(320f, 40f), new Color(0.55f, 0.16f, 0.16f), 18f,
+                    () => { if (CoopRunGuard.Instance != null) CoopRunGuard.Instance.LeaveRun(); }, out _);
+                var rt = (RectTransform)btn.transform; var src = (RectTransform)sb;
+                rt.anchorMin = src.anchorMin; rt.anchorMax = src.anchorMax; rt.pivot = src.pivot;
+                rt.anchoredPosition = src.anchoredPosition + new Vector2(0f, 160f);
+                leaveButton = btn.gameObject;
+                leaveButton.SetActive(false);
+            }
+
+            // RANDOM MATCH: pairs you with any player who is also searching.
+            var mp = homePanel.transform.Find("MULTIPLAYERButton") as RectTransform;
+            if (mp != null)
+            {
+                var btn = LobbyUI.MakeButton(homePanel.transform, "RandomMatchButton", "RANDOM MATCH",
+                    Vector2.zero, new Vector2(330f, 52f), new Color(0.20f, 0.55f, 0.30f), 15f,
+                    () => { if (SessionManager.Instance != null) SessionManager.Instance.QuickMatch(); }, out _);
+                var rt = (RectTransform)btn.transform;
+                rt.anchorMin = mp.anchorMin; rt.anchorMax = mp.anchorMax; rt.pivot = mp.pivot;
+                rt.sizeDelta = mp.sizeDelta;   // same footprint: never covers the party slots
+                rt.anchoredPosition = mp.anchoredPosition + new Vector2(0f, mp.sizeDelta.y + 12f);
+            }
+        }
+        // Came back from a run by pressing RETRY: ready up straight away.
+        if (ReadyUpController.ReadyOnReturn)
+        {
+            ReadyUpController.ReadyOnReturn = false;
+            if (Net.Listening && ReadyUpController.Instance != null) ReadyUpController.Instance.SetLocalReady(true);
         }
         ShowHome();
         // Apply the saved color to the lobby character on boot.
@@ -119,6 +181,41 @@ public class MainMenuUI : MonoBehaviour
         Destroy(go, seconds);
     }
 
+    void ShowInvite(LobbyInvite invite)
+    {
+        var canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = GetComponentInChildren<Canvas>();
+        if (canvas == null) return;
+
+        invitePopup = new GameObject("InvitePopup", typeof(RectTransform));
+        invitePopup.transform.SetParent(canvas.transform, false);
+        var rt = invitePopup.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(0f, 120f);
+        rt.sizeDelta = new Vector2(560f, 210f);
+        invitePopup.AddComponent<UnityEngine.UI.Image>().color = new Color(0.04f, 0.06f, 0.09f, 0.97f);
+
+        var text = LobbyUI.MakeText(invitePopup.transform, "Text", 26f, new Vector2(0f, 45f), new Vector2(520f, 80f), Color.white);
+        text.text = "<b>" + (string.IsNullOrEmpty(invite.from) ? "A friend" : invite.from) + "</b>\ninvited you to play";
+
+        LobbyUI.MakeButton(invitePopup.transform, "Accept", "ACCEPT", new Vector2(-125f, -55f), new Vector2(220f, 60f),
+            new Color(0.20f, 0.55f, 0.30f), 24f, () =>
+            {
+                CloseInvite();
+                ShowHome();
+                if (SessionManager.Instance != null) SessionManager.Instance.JoinByCode(invite.code);
+            }, out _);
+        LobbyUI.MakeButton(invitePopup.transform, "Decline", "DECLINE", new Vector2(125f, -55f), new Vector2(220f, 60f),
+            new Color(0.25f, 0.27f, 0.33f), 24f, CloseInvite, out _);
+    }
+
+    void CloseInvite()
+    {
+        FriendsManager.PendingInvite = null;
+        if (invitePopup != null) Destroy(invitePopup);
+        invitePopup = null;
+    }
+
     public void StartSinglePlayer()
     {
         // If an online lobby is running, START means "begin the networked
@@ -132,7 +229,7 @@ public class MainMenuUI : MonoBehaviour
             if (ReadyUpController.PartnerPresent && ReadyUpController.Instance != null)
                 ReadyUpController.Instance.SetLocalReady(!ReadyUpController.LocalReady);
             else
-                ShowToast("Waiting for your friend to join.");
+                ShowToast("Waiting for your friend to join. LEAVE LOBBY to play solo.");
             return;
         }
 

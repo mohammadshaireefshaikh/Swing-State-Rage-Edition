@@ -45,7 +45,11 @@ public class NetworkPlayerSetup : NetworkBehaviour
 
     public static void ClearPartner() { PartnerAuthId = ""; PartnerName = ""; }
 
-    TextMesh nameLabel;
+    // The partner's body on this machine, null when playing alone. The
+    // camera, the rope judge and the co-op score all key off this.
+    public static Transform Remote { get; private set; }
+
+    TMPro.TextMeshPro nameLabel;
 
     public override void OnNetworkSpawn()
     {
@@ -84,6 +88,7 @@ public class NetworkPlayerSetup : NetworkBehaviour
         }
         else
         {
+            Remote = transform;
             // Remote body is driven by the synced transform, not local physics.
             var rb = GetComponent<Rigidbody>();
             if (rb != null) rb.isKinematic = true;
@@ -108,6 +113,7 @@ public class NetworkPlayerSetup : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         DemoGameManager.GameOver -= OnLocalGameOver;
+        if (Remote == transform) Remote = null;
         // The seed dies with the host's player, so the next run cannot build
         // its platforms from this run's value before the new one arrives.
         if (OwnerClientId == NetworkManager.ServerClientId) RunSeed = 0;
@@ -191,13 +197,11 @@ public class NetworkPlayerSetup : NetworkBehaviour
         GameObject labelGO = new GameObject("NameLabel");
         labelGO.transform.SetParent(transform, false);
         labelGO.transform.localPosition = new Vector3(0f, 2.6f, 0f);
-        nameLabel = labelGO.AddComponent<TextMesh>();
-        nameLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        labelGO.GetComponent<MeshRenderer>().material = nameLabel.font.material;
-        nameLabel.fontSize = 48;
-        nameLabel.characterSize = 0.055f;
-        nameLabel.anchor = TextAnchor.LowerCenter;
-        nameLabel.alignment = TextAlignment.Center;
+        nameLabel = labelGO.AddComponent<TMPro.TextMeshPro>();
+        nameLabel.fontSize = 2.6f;
+        nameLabel.alignment = TMPro.TextAlignmentOptions.Bottom;
+        nameLabel.rectTransform.sizeDelta = new Vector2(6f, 1f);
+        nameLabel.rectTransform.pivot = new Vector2(0.5f, 0f);
         nameLabel.color = IsOwner ? new Color(1f, 0.85f, 0.4f) : Color.white;
     }
 

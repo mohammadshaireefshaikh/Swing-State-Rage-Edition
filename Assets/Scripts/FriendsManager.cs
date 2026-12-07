@@ -27,8 +27,20 @@ using UnityEngine;
 //
 // Self-bootstrapping (no scene wiring), and it waits for sign-in rather than
 // assuming it, because the Login scene signs in asynchronously.
+// What an invite carries: the lobby's join code, so ACCEPT joins by the same
+// path as typing it. Preserve keeps the fields through WebGL code stripping.
+[UnityEngine.Scripting.Preserve]
+public class LobbyInvite
+{
+    [UnityEngine.Scripting.Preserve] public string code;
+    [UnityEngine.Scripting.Preserve] public string from;
+}
+
 public class FriendsManager : MonoBehaviour
 {
+    // An invite waiting for ACCEPT / DECLINE. The menu shows the pop-up.
+    public static LobbyInvite PendingInvite;
+
     public static FriendsManager Instance { get; private set; }
 
     // Raised whenever any list changes, so UI can re-draw without polling.
@@ -85,6 +97,10 @@ public class FriendsManager : MonoBehaviour
 
             FriendsService.Instance.RelationshipAdded += OnRelationshipAdded;
             FriendsService.Instance.RelationshipDeleted += OnRelationshipDeleted;
+            FriendsService.Instance.MessageReceived += OnMessage;
+            FriendsService.Instance.PresenceUpdated += OnPresence;
+            // Invites only reach friends who are online right now, so say we are.
+            await FriendsService.Instance.SetPresenceAvailabilityAsync(Availability.Online);
 
             Ready = true;
             Status = "";
@@ -107,6 +123,8 @@ public class FriendsManager : MonoBehaviour
         {
             FriendsService.Instance.RelationshipAdded -= OnRelationshipAdded;
             FriendsService.Instance.RelationshipDeleted -= OnRelationshipDeleted;
+            FriendsService.Instance.MessageReceived -= OnMessage;
+            FriendsService.Instance.PresenceUpdated -= OnPresence;
         }
         catch { /* service may already be gone */ }
         Ready = false;
@@ -152,6 +170,50 @@ public class FriendsManager : MonoBehaviour
 
     void OnRelationshipAdded(IRelationshipAddedEvent e) { Changed?.Invoke(); }
     void OnRelationshipDeleted(IRelationshipDeletedEvent e) { Changed?.Invoke(); }
+
+    void OnPresence(IPresenceUpdatedEvent e) { Changed?.Invoke(); }
+
+    void OnMessage(IMessageReceivedEvent e)
+    {
+        // Only from actual friends, and never while already paired up.
+        if (!IsFriend(e.UserId)) return;
+        if (SessionManager.Instance != null && SessionManager.Instance.PlayerCount > 1) return;
+        try
+        {
+            var invite = e.GetAs<LobbyInvite>();
+            if (invite != null && !string.IsNullOrEmpty(invite.code)) PendingInvite = invite;
+        }
+        catch (Exception ex) { Debug.LogWarning("Bad friend message: " + ex.Message); }
+    }
+
+    public static bool IsOnline(Relationship r)
+    {
+        return r != null && r.Member != null && r.Member.Presence != null
+               && r.Member.Presence.Availability == Availability.Online;
+    }
+
+    // INVITE on a friend's row: open a lobby if we have none, then send them
+    // its code. They land in the lobby without typing anything.
+    public async Task<bool> Invite(string memberId)
+    {
+        if (!Guard()) return false;
+        var sm = SessionManager.Instance;
+        if (sm == null) return false;
+        try
+        {
+            if (!sm.InLobby) sm.CreateLobby();
+            for (float t = 0f; t < 15f && string.IsNullOrEmpty(sm.JoinCode); t += Time.unscaledDeltaTime)
+                await Awaitable.NextFrameAsync();
+            if (string.IsNullOrEmpty(sm.JoinCode)) { Status = "Could not open a lobby: " + sm.Status; return false; }
+
+            await FriendsService.Instance.MessageAsync(memberId,
+                new LobbyInvite { code = sm.JoinCode, from = ProfileManager.Profile.playerName });
+            Status = "Invite sent. Waiting for them to accept...";
+            return true;
+        }
+        catch (Exception e) { Status = "Invite failed: " + Short(e.Message); }
+        return false;
+    }
 
     // ------------------------------------------------------------------ actions
 

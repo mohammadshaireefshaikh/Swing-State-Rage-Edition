@@ -27,8 +27,19 @@ MonoBehaviour:
   maxSpeed: 18
   maxClimbSpeed: 11
   ropeDrag: 0.4
-  tetherRestLength: 12
-  tetherMaxLength: 18
-  tetherPullStrength: 30
+  tetherRestLength: 2.3
+  tetherPullStrength: 40
+  tetherMaxForce: 70
+  tetherDamping: 5
+  tetherLookahead: 0.1
+  towerHalfWidth: 6
+  brickSpeed: 7
+  brickStartInterval: 3.5
+  brickMinInterval: 0.9
+  brickRampScore: 3000
+  brickStartScore: 100
+  chestBaseCoins: 5
+  chestScorePerCoin: 50
+  paintCost: 25
   scorePerUnit: 10
   fallThreshold: 20

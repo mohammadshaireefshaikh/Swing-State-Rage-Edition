@@ -207,7 +207,7 @@ public class LobbyUI : MonoBehaviour
         readyStateText.gameObject.SetActive(false);
     }
 
-    static Button MakeButton(Transform parent, string name, string label, Vector2 pos,
+    internal static Button MakeButton(Transform parent, string name, string label, Vector2 pos,
                              Vector2 size, Color colour, float fontSize,
                              UnityEngine.Events.UnityAction onClick, out TMP_Text labelText)
     {
@@ -234,7 +234,7 @@ public class LobbyUI : MonoBehaviour
         return btn;
     }
 
-    static TMP_Text MakeText(Transform parent, string name, float size, Vector2 pos,
+    internal static TMP_Text MakeText(Transform parent, string name, float size, Vector2 pos,
                              Vector2 sizeDelta, Color colour)
     {
         var go = new GameObject(name, typeof(RectTransform));

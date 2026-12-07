@@ -1,7 +1,9 @@
 using UnityEngine;
 
-// Dual-hand web-shooter movement. LMB/RMB fire webs from left/right hand
-// toward the mouse cursor. W/S reel or slack the left web, Q/E the right.
+// One-hand web-shooter movement (PRD v2). Hold the mouse button, or a finger
+// on a phone, to fire a web from the chosen hand toward that point; let go to
+// release. Settings pick the hand, switch W/S reeling off (harder) and switch
+// Q/E swing pushes on (easier).
 // 3D physics constrained to the XY plane for 2.5D gameplay.
 //
 // A shot is not instant: the web flies from the hand to the anchor
@@ -46,15 +48,38 @@ public class WebShooterController : MonoBehaviour
     readonly Web right = new Web();
     LineRenderer reticle;
 
-    // --- Virtual input from on-screen touch controls (TouchControls) ---
-    // ORed with keyboard/mouse so both paths stay live and neither knows about
-    // the other. All ignored until vUseVirtual is set true.
-    [HideInInspector] public bool vUseVirtual;
-    [HideInInspector] public Vector2 vAim;      // joystick heading, used as fire aim
-    [HideInInspector] public bool vLeftHand;    // press-and-hold = web attached
-    [HideInInspector] public bool vRightHand;
-    [HideInInspector] public float vReel;       // +1 reel in, -1 slack, applies to BOTH ropes
-    bool prevVLeft, prevVRight;                  // edge detection for attach/detach
+    // Set by the on-screen reel buttons (TouchControls): +1 reel in, -1 let out.
+    [HideInInspector] public float vReel;
+    bool holding; // the press that fired the current web is still down
+
+    // The one web in use. The other hand's slot only ever draws the co-op
+    // partner's web, if they shoot with the other hand.
+    Web Mine => ProfileManager.Profile.rightHand ? right : left;
+    Transform MyHand => ProfileManager.Profile.rightHand ? RightHand : LeftHand;
+
+    // A brick passed through this box: any of our webs crossing it snaps.
+    public bool CutWebs(Bounds box)
+    {
+        Web w = Mine;
+        if (w.joint == null) return false;
+        Vector3 a = Flat(MyHand.position), d = w.joint.connectedAnchor - a;
+        float len = d.magnitude;
+        if (len < 0.01f || !box.IntersectRay(new Ray(a, d / len), out float dist) || dist > len) return false;
+        Release(w);
+        return true;
+    }
+
+    // Knocked loose by a brick.
+    public void DropWebs() { Release(Mine); }
+
+    // A press that lands on a UI button (pause, reel) is not a shot.
+    static bool PointerOnUI()
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es == null) return false;
+        if (Input.touchCount > 0) return es.IsPointerOverGameObject(Input.GetTouch(Input.touchCount - 1).fingerId);
+        return es.IsPointerOverGameObject();
+    }
 
     // Read-only state for visuals (arm aiming, body lean). A web in flight
     // counts as attached so the arm already points along it.
@@ -127,6 +152,7 @@ public class WebShooterController : MonoBehaviour
     void OnDisable()
     {
         left.flying = right.flying = false;
+        holding = false;
         if (left.line != null) left.line.enabled = false;
         if (right.line != null) right.line.enabled = false;
         if (reticle != null) reticle.enabled = false;
@@ -134,39 +160,28 @@ public class WebShooterController : MonoBehaviour
 
     void Update()
     {
-        // Mouse (edge-triggered by the API) + virtual hand buttons (edge-detected
-        // here). Both fire toward the same aim source, resolved in FindAnchor.
-        if (Input.GetMouseButtonDown(0) || (vLeftHand && !prevVLeft)) Fire(left, LeftHand);
-        if (Input.GetMouseButtonUp(0) || (!vLeftHand && prevVLeft)) Release(left);
-        if (Input.GetMouseButtonDown(1) || (vRightHand && !prevVRight)) Fire(right, RightHand);
-        if (Input.GetMouseButtonUp(1) || (!vRightHand && prevVRight)) Release(right);
-        prevVLeft = vLeftHand;
-        prevVRight = vRightHand;
+        // Either mouse button, or a finger (Unity reports the first touch as
+        // the left button). Held = web out, released = let go.
+        bool down = Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1);
+        bool anyHeld = Input.GetMouseButton(0) || Input.GetMouseButton(1);
+        if (down && !holding && !PointerOnUI()) { holding = true; Fire(Mine, MyHand); }
+        if (holding && !anyHeld) { holding = false; Release(Mine); }
 
         Fly(left, LeftHand);
         Fly(right, RightHand);
 
         var cfg = GameConfig.Current;
-        float pullSpeed = cfg.pullSpeed;
-        float slackSpeed = cfg.slackSpeed;
-
-        // Reel: keyboard is per-rope (W/S left, Q/E right); the joystick reels
-        // BOTH ropes at once, scaled by how far it is pushed.
-        if (left.joint != null)
+        var web = Mine;
+        if (web.joint != null)
         {
-            if (Input.GetKey(KeyCode.W)) Reel(left.joint, -pullSpeed);
-            if (Input.GetKey(KeyCode.S)) Reel(left.joint, slackSpeed);
-        }
-        if (right.joint != null)
-        {
-            if (Input.GetKey(KeyCode.Q)) Reel(right.joint, -pullSpeed);
-            if (Input.GetKey(KeyCode.E)) Reel(right.joint, slackSpeed);
-        }
-        if (Mathf.Abs(vReel) > 0.05f)
-        {
-            float delta = vReel > 0f ? -pullSpeed * vReel : slackSpeed * -vReel;
-            if (left.joint != null) Reel(left.joint, delta);
-            if (right.joint != null) Reel(right.joint, delta);
+            float reel = vReel;
+            if (ProfileManager.Profile.reelKeys)
+            {
+                if (Input.GetKey(KeyCode.W)) reel += 1f;
+                if (Input.GetKey(KeyCode.S)) reel -= 1f;
+            }
+            if (reel > 0.05f) Reel(web.joint, -cfg.pullSpeed * Mathf.Min(1f, reel));
+            else if (reel < -0.05f) Reel(web.joint, cfg.slackSpeed * Mathf.Min(1f, -reel));
         }
 
         if (cfg.cutWebOnObstruction)
@@ -230,11 +245,13 @@ public class WebShooterController : MonoBehaviour
         // A / D pump the swing sideways, like kicking your legs on a swing.
         // Optional: toggled in the settings menu.
         bool attached = left.joint != null || right.joint != null;
-        if (attached && cfg.swingKeys && SettingsManager.SwingKeysEnabled)
+        if (attached)
         {
+            // Q/E are the "easier" switch: the same push as A/D, on their own setting.
+            bool ad = cfg.swingKeys && SettingsManager.SwingKeysEnabled, qe = ProfileManager.Profile.qeKeys;
             float lateral = 0f;
-            if (Input.GetKey(KeyCode.A)) lateral -= 1f;
-            if (Input.GetKey(KeyCode.D)) lateral += 1f;
+            if ((ad && Input.GetKey(KeyCode.A)) || (qe && Input.GetKey(KeyCode.Q))) lateral -= 1f;
+            if ((ad && Input.GetKey(KeyCode.D)) || (qe && Input.GetKey(KeyCode.E))) lateral += 1f;
             if (lateral != 0f)
                 rb.AddForce(Vector3.right * lateral * cfg.swingForce, ForceMode.Acceleration);
         }
@@ -346,9 +363,11 @@ public class WebShooterController : MonoBehaviour
     // range, when no hand is free, or when the controller is off.
     void UpdateReticle()
     {
-        Web free = !LeftAttached ? left : !RightAttached ? right : null;
+        Web mine = Mine;
         Camera cam = Camera.main;
-        if (free == null || cam == null || !FindAnchor(free == left ? LeftHand : RightHand, out Vector3 anchor))
+        // No marker on a touch screen: there is no cursor to mark, the finger is the aim.
+        if (mine.joint != null || mine.flying || cam == null || Input.touchSupported && !Input.mousePresent
+            || !FindAnchor(MyHand, out Vector3 anchor))
         {
             reticle.enabled = false;
             return;
@@ -363,16 +382,10 @@ public class WebShooterController : MonoBehaviour
         t.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(Time.unscaledTime * 6f));
     }
 
-    // Fire direction on the z=0 plane. Touch build uses the joystick heading
-    // (no cursor exists); otherwise the mouse. Returns Vector3.zero when there
-    // is no usable aim so the caller skips the shot.
+    // Fire direction on the z=0 plane, toward the cursor or finger. Returns
+    // Vector3.zero when there is no usable aim so the caller skips the shot.
     Vector3 AimDir(Vector3 flatOrigin)
     {
-        if (vUseVirtual)
-        {
-            Vector3 d = new Vector3(vAim.x, vAim.y, 0f);
-            return d.sqrMagnitude < 0.02f ? Vector3.zero : d.normalized;
-        }
         Vector3 dir = Flat(MouseWorldPoint() - flatOrigin);
         return dir.sqrMagnitude < 0.001f ? Vector3.zero : dir.normalized;
     }

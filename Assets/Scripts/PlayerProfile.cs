@@ -38,6 +38,18 @@ public class PlayerProfile
     // desktop), 0 = forced off, 1 = forced on. int, not bool, so a touch laptop
     // can opt in without the default flipping for every desktop player.
     public int touchControls = -1;
+
+    // Added for PRD v2. New fields only: renaming an old one would drop that
+    // value from every profile already saved in the cloud.
+    public int coins = 0;
+    public long totalScore = 0;      // every run added up; the level comes from this
+    public int coopHighScore = 0;    // highScore above stays the solo best
+    public bool rightHand = true;    // which hand shoots the web
+    public bool reelKeys = true;     // W/S reel. Off = harder
+    public bool qeKeys = false;      // Q/E swing left/right. On = easier
+    public bool reducedMotion = false;
+    // Painted skin: one "RRGGBB" per body part (PaintUI.Parts order), "" = not painted.
+    public string paint = "";
     public List<string> achievements = new List<string> { "Welcome Aboard - created a profile" };
 
     // Per-partner co-op bests. JsonUtility cannot serialize a Dictionary, so
@@ -210,15 +222,17 @@ public static class ProfileManager
         return newHigh;
     }
 
-    public static void AddXp(int amount)
+    public const int MaxLevel = 1000;
+    public const int ScorePerLevel = 1000;
+
+    // One level per 1,000 total score, capped at 1000. The old xp fields are
+    // kept and filled from the total so the existing level UI needs no change.
+    public static void AddRunScore(int score)
     {
-        Profile.xp += amount;
-        while (Profile.xp >= Profile.xpToNext)
-        {
-            Profile.xp -= Profile.xpToNext;
-            Profile.level++;
-            Profile.xpToNext = 100 + Profile.level * 25;
-        }
-        Save();
+        var p = Profile;
+        p.totalScore += Mathf.Max(0, score);
+        p.level = (int)Math.Min(MaxLevel, p.totalScore / ScorePerLevel);
+        p.xp = p.level >= MaxLevel ? ScorePerLevel : (int)(p.totalScore % ScorePerLevel);
+        p.xpToNext = ScorePerLevel;
     }
 }

@@ -37,10 +37,9 @@ public class PauseMenuUI : MonoBehaviour
             return;
         }
 
-        // Routed through CoopRunGuard so a deliberate exit does everything an
-        // unexpected one does: bank the pair score, release the relay lobby (a
-        // bare Shutdown() left the join code alive and re-joinable), and end the
-        // run for the partner too.
+        // Routed through CoopRunGuard so a deliberate exit also releases the
+        // relay lobby (a bare Shutdown() left the join code alive). Only this
+        // player leaves; the partner carries on solo.
         if (CoopRunGuard.Instance != null)
         {
             CoopRunGuard.Instance.LeaveRun();

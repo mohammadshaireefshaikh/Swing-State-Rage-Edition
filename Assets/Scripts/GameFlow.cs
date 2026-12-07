@@ -10,7 +10,8 @@ using UnityEngine.SceneManagement;
 //
 // Motion recipe (one curve, two durations): SmoothStep everywhere, short
 // tier for UI fades, long tier for camera moves. Unscaled time throughout,
-// because the pause menu holds Time.timeScale at 0.
+// because the pause menu holds Time.timeScale at 0. With reduced motion on,
+// lobby camera moves cut instead of sliding.
 public class GameFlow : MonoBehaviour
 {
     public static GameFlow Instance { get; private set; }
@@ -33,12 +34,20 @@ public class GameFlow : MonoBehaviour
     public float zoomInSeconds = 1.6f;
     public float uiFadeSeconds = 0.3f;
 
+    // The two stages must stand closer than the rope's rest length
+    // (GameConfig.tetherRestLength), or the run starts with the rope stretched.
+    const float StageGap = 2.3f;
+
     Camera cam;
-    Vector3 menuCamPos, homePos, leftPos;
+    Vector3 menuCamPos, lobbyCamPos, homePos, leftPos;
     Quaternion menuCamRot, homeRot;
     float menuFov;
     CanvasGroup menuGroup;
-    bool returning, lobbyShown;
+    GameObject lobbyPlayer;           // the offline character; `player` becomes the networked body in co-op
+    TowerSpawner tower;
+    BrickSpawner bricks;
+    Coroutine lobbyCam;
+    bool returning, lobbyShown, lobbyInit, waitingForHost;
 
     void Awake()
     {
@@ -47,16 +56,42 @@ public class GameFlow : MonoBehaviour
         menuCamPos = cam.transform.position;
         menuCamRot = cam.transform.rotation;
         menuFov = cam.fieldOfView;
+        lobbyPlayer = player;
         homePos = player.transform.position;
         homeRot = player.transform.rotation;
-        leftPos = partnerStage != null
-            ? new Vector3(partnerStage.transform.position.x, homePos.y, 0f)
-            : homePos + Vector3.left * 2.6f;
+        leftPos = homePos + Vector3.left * StageGap;
+        if (partnerStage != null)
+            partnerStage.transform.position = new Vector3(leftPos.x, partnerStage.transform.position.y, partnerStage.transform.position.z);
+
+        // Lobby view: aim at the midpoint of the two stages and step back a little.
+        lobbyCamPos = menuCamPos + Vector3.left * (StageGap * 0.5f) - (menuCamRot * Vector3.forward) * 1.6f;
+
         menuGroup = menuCanvas.GetComponent<CanvasGroup>();
         if (menuGroup == null) menuGroup = menuCanvas.AddComponent<CanvasGroup>();
+
+        // PRD v2: the level is a tower between two walls. The floating rocks
+        // and the birds are switched off here rather than deleted from the
+        // scene, so GameScene (LAN) keeps working and this is one line to undo.
+        var rocks = gameplayRoot.GetComponentInChildren<PlatformSpawner>(true);
+        if (rocks != null) rocks.gameObject.SetActive(false);
+        var birds = gameplayRoot.GetComponentInChildren<HazardSpawner>(true);
+        if (birds != null) birds.gameObject.SetActive(false);
+        tower = gameplayRoot.AddComponent<TowerSpawner>();
+        tower.ground = homePos;
+        bricks = gameplayRoot.AddComponent<BrickSpawner>();
+        bricks.ground = homePos;
+
+        // Either player pressing RETRY or MENU after game over takes both
+        // back to the lobby, still connected.
+        Net.On("SS_Back", _ => { if (Instance != null) Instance.ReturnToMenu(); });
     }
 
     void OnDestroy() { if (Instance == this) Instance = null; }
+
+    // Connected, and the other player has not left. (ReadyUpController's own
+    // flag is not refreshed during a run.)
+    static bool PairTogether =>
+        Net.Listening && (!Net.IsServer || NetworkManager.Singleton.ConnectedClientsIds.Count > 1);
 
     // Where a networked player stands at the start of a co-op run. The host
     // takes the centre stage, the friend the left one, on both machines.
@@ -64,26 +99,25 @@ public class GameFlow : MonoBehaviour
 
     void Update()
     {
-        if (!Playing) { UpdateLobbyStage(); return; }
-
-        // The menu island sits under the pedestal, closer than the normal
-        // fall-death distance and out of web range of everything: landing there
-        // would strand the player. Dropping well below the pedestal ends the run.
-        if (!returning && player != null && player.transform.position.y < homePos.y - 6f)
-        {
-            var gm = player.GetComponent<DemoGameManager>();
-            if (gm.enabled) gm.Kill();
-        }
+        // The host reloads the lobby for both. If it vanished first, do it ourselves.
+        if (waitingForHost && !Net.Listening) { waitingForHost = false; SceneManager.LoadScene(SceneManager.GetActiveScene().name); }
+        if (!Playing) UpdateLobbyStage();
     }
 
     // Lobby: once a friend has joined, show the second stage with a stand-in
-    // on it. Each machine puts its own character where its real player will
-    // spawn (host centre, friend left), so nothing jumps when the run starts.
+    // on it and move the camera so both are in frame. Each machine puts its
+    // own character where its real player will spawn (host centre, friend
+    // left), so both machines show the same picture and nothing jumps when
+    // the run starts.
     void UpdateLobbyStage()
     {
         var nm = NetworkManager.Singleton;
         bool show = nm != null && nm.IsListening && ReadyUpController.PartnerPresent;
-        if (show == lobbyShown) return;
+        if (show == lobbyShown && lobbyInit) return;
+        // First frame after a (re)load, e.g. coming back from a run with the
+        // pair intact: start in the lobby view, do not slide into it.
+        bool cut = !lobbyInit || ProfileManager.Profile.reducedMotion;
+        lobbyInit = true;
         lobbyShown = show;
 
         bool meLeft = show && !nm.IsServer;
@@ -94,6 +128,22 @@ public class GameFlow : MonoBehaviour
             partnerDummy.transform.position = meLeft ? homePos : leftPos;
             partnerDummy.SetActive(show);
         }
+
+        if (lobbyCam != null) StopCoroutine(lobbyCam);
+        Vector3 to = show ? lobbyCamPos : menuCamPos;
+        if (cut) cam.transform.position = to;
+        else lobbyCam = StartCoroutine(LobbyCamTo(to));
+    }
+
+    IEnumerator LobbyCamTo(Vector3 to)
+    {
+        Vector3 from = cam.transform.position;
+        for (float t = 0f; t < zoomInSeconds; t += Time.unscaledDeltaTime)
+        {
+            cam.transform.position = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t / zoomInSeconds));
+            yield return null;
+        }
+        cam.transform.position = to;
     }
 
     // ------------------------------------------------------------------ solo
@@ -127,10 +177,9 @@ public class GameFlow : MonoBehaviour
     {
         // The start message can beat the spawn messages here: wait for both bodies.
         var nm = NetworkManager.Singleton;
-        GameObject lobbyPlayer = player;
         for (float t = 0f; t < 5f; t += Time.unscaledDeltaTime)
         {
-            if (nm == null || !nm.IsListening) yield break; // CoopRunGuard is already taking us out
+            if (nm == null || !nm.IsListening) yield break; // CoopRunGuard has already switched us to solo
             bool mine = nm.LocalClient != null && nm.LocalClient.PlayerObject != null;
             // Our real body stands where the lobby character is: two colliders on
             // one spot would shove it off the stage, so the lobby one goes at once.
@@ -153,7 +202,30 @@ public class GameFlow : MonoBehaviour
         Begin();
         yield return Intro();
         // The tether takes ~1.2 s to connect, well inside the zoom.
-        if (!returning) Unlock();
+        if (!returning && player != lobbyPlayer) Unlock();
+    }
+
+    // The connection died mid-run (host left, or the network failed). The
+    // offline character takes over where our networked body was, so the run
+    // carries on as a solo run. ponytail: the web in hand is not carried
+    // over; the player re-shoots. Pass the anchor in if that ever feels bad.
+    public void ContinueSolo(Vector3 pos, Vector3 vel, float startY, int score)
+    {
+        if (!Playing) return;
+        player = lobbyPlayer;
+        // Already dead, or already on the way back to the menu: nothing to
+        // resume. The game over buttons now take the solo path home.
+        if (returning || DemoGameManager.RunOver) return;
+
+        player.transform.position = pos;
+        player.SetActive(true);
+        var rb = player.GetComponent<Rigidbody>();
+        rb.isKinematic = false;
+        rb.linearVelocity = vel;
+        player.GetComponent<DemoGameManager>().Resume(startY, score);
+        bricks.Clear(); // their fall times were on the host's clock
+        Begin();
+        Unlock();
     }
 
     // ---------------------------------------------------------------- shared
@@ -161,11 +233,10 @@ public class GameFlow : MonoBehaviour
     // Point the camera and the spawners at whoever is playing, show the HUD.
     void Begin()
     {
+        if (lobbyCam != null) StopCoroutine(lobbyCam);
         cameraFollow.target = player.transform;
-        var platforms = gameplayRoot.GetComponentInChildren<PlatformSpawner>(true);
-        if (platforms != null) platforms.player = player.transform;
-        var hazards = gameplayRoot.GetComponentInChildren<HazardSpawner>(true);
-        if (hazards != null) hazards.player = player.transform;
+        tower.player = player.transform;
+        bricks.player = player.transform;
 
         // HUD first, so the first score event has a listener.
         gameplayRoot.SetActive(true);
@@ -189,14 +260,14 @@ public class GameFlow : MonoBehaviour
     {
         // Blend toward where CameraFollow will sit; the target can move, because
         // a solo player is already swinging.
+        Vector3 fromPos = cam.transform.position;
         for (float t = 0f; t < zoomOutSeconds; t += Time.unscaledDeltaTime)
         {
             float k = Mathf.SmoothStep(0f, 1f, t / zoomOutSeconds);
-            Vector3 follow = player.transform.position + cameraFollow.offset;
-            follow.z = cameraFollow.offset.z;
-            cam.transform.SetPositionAndRotation(
-                Vector3.Lerp(menuCamPos, follow, k),
-                Quaternion.Slerp(menuCamRot, Quaternion.identity, k));
+            if (cameraFollow.target != null)
+                cam.transform.SetPositionAndRotation(
+                    Vector3.Lerp(fromPos, cameraFollow.Desired(), k),
+                    Quaternion.Slerp(menuCamRot, Quaternion.identity, k));
             cam.fieldOfView = Mathf.Lerp(menuFov, gameFov, k);
             yield return null;
             if (returning) yield break; // died or quit before the zoom finished
@@ -206,8 +277,14 @@ public class GameFlow : MonoBehaviour
         cameraFollow.enabled = true;
     }
 
-    // Solo only: death screen buttons and pause > exit both land here. A
-    // co-op run leaves through CoopRunGuard instead.
+    // Game over buttons in a connected run: take the partner along.
+    public void BackToLobby()
+    {
+        Net.Send("SS_Back");
+        ReturnToMenu();
+    }
+
+    // Death screen buttons and pause > exit (solo) land here.
     public void ReturnToMenu()
     {
         if (!Playing || returning) return;
@@ -221,7 +298,9 @@ public class GameFlow : MonoBehaviour
         cameraFollow.enabled = false;
         gameHud.SetActive(false);
 
-        // Freeze the body (it may still be alive if we came from pause).
+        // Freeze the body (it may still be alive if we came from pause). It
+        // can be gone already if the host dropped a moment ago.
+        if (player == null) player = lobbyPlayer;
         player.GetComponent<DemoGameManager>().enabled = false;
         player.GetComponent<WebShooterController>().enabled = false;
         foreach (SpringJoint j in player.GetComponents<SpringJoint>()) Destroy(j);
@@ -229,6 +308,8 @@ public class GameFlow : MonoBehaviour
         if (!rb.isKinematic) rb.linearVelocity = Vector3.zero;
         rb.isKinematic = true;
 
+        // Back to the lobby view if the pair is still together.
+        Vector3 toPos = PairTogether ? lobbyCamPos : menuCamPos;
         Vector3 fromPos = cam.transform.position;
         Quaternion fromRot = cam.transform.rotation;
         float fromFov = cam.fieldOfView;
@@ -237,26 +318,39 @@ public class GameFlow : MonoBehaviour
         {
             float k = Mathf.SmoothStep(0f, 1f, t / zoomInSeconds);
             cam.transform.SetPositionAndRotation(
-                Vector3.Lerp(fromPos, menuCamPos, k),
+                Vector3.Lerp(fromPos, toPos, k),
                 Quaternion.Slerp(fromRot, menuCamRot, k));
             cam.fieldOfView = Mathf.Lerp(fromFov, menuFov, k);
-            // Put the body back on the pedestal at the fastest point of the
+            // Put the body back on its stage at the fastest point of the
             // move, so it is already standing there when the camera arrives.
-            if (!home && k >= 0.5f)
+            if (!home && k >= 0.5f && player != null)
             {
                 home = true;
-                player.transform.SetPositionAndRotation(homePos, homeRot);
+                bool left = Net.Listening && !Net.IsServer;
+                player.transform.SetPositionAndRotation(left ? leftPos : homePos, homeRot);
             }
             yield return null;
         }
-        cam.transform.SetPositionAndRotation(menuCamPos, menuCamRot);
+        cam.transform.SetPositionAndRotation(toPos, menuCamRot);
         cam.fieldOfView = menuFov;
         yield return Fade(menuGroup, 1f);
 
         // ponytail: reload instead of hand-resetting spawners, score and pools.
         // Same scene, same camera pose, so it is invisible. Replace with a real
         // reset only if the reload hitch ever becomes noticeable.
-        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        string scene = SceneManager.GetActiveScene().name;
+        var nm = NetworkManager.Singleton;
+        if (!Net.Listening) SceneManager.LoadScene(scene);
+        else if (!nm.IsServer) waitingForHost = true; // the host's load brings us along
+        else
+        {
+            // Still connected: the pair goes back to the lobby together. Player
+            // bodies outlive a scene load, so they are removed first.
+            foreach (var c in nm.ConnectedClientsList)
+                if (c.PlayerObject != null) c.PlayerObject.Despawn(true);
+            if (ReadyUpController.Instance != null) ReadyUpController.Instance.ResetForLobby();
+            nm.SceneManager.LoadScene(scene, LoadSceneMode.Single);
+        }
     }
 
     IEnumerator Fade(CanvasGroup g, float to)

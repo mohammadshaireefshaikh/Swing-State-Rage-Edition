@@ -24,6 +24,9 @@ public class SessionManager : MonoBehaviour
     public string JoinCode => session != null ? session.Code : null;
     public int PlayerCount => session != null ? session.Players.Count : 0;
     public bool InLobby => session != null;
+    // True when this lobby came from RANDOM MATCH (a stranger) rather than a
+    // code or invite. Restored from before commit 1959d2f.
+    public bool IsQuickMatch { get; private set; }
 
     // Unity PlayerId of the other person in the lobby, or "" while alone.
     // Read from the session rather than the player object because no player
@@ -93,10 +96,50 @@ public class SessionManager : MonoBehaviour
         }
     }
 
+    // Random matchmaking: drop into any public lobby with a free slot, and
+    // open one if none exists (the searcher then hosts and waits). No extra
+    // service to configure, unlike queue matchmaking.
+    public async void QuickMatch()
+    {
+        if (session != null) { Status = "Already in a lobby."; return; }
+        try
+        {
+            Status = "Signing in...";
+            await EnsureSignedIn();
+            Status = "Searching for a player...";
+            var quick = new QuickJoinOptions { CreateSession = true };
+            // Public, so the next searcher can find us if we end up hosting.
+            var create = new SessionOptions
+            {
+                MaxPlayers = LobbySize,
+                Name = ProfileManager.Profile.playerName + "'s match",
+                IsPrivate = false
+            }.WithRelayNetwork();
+            session = await MultiplayerService.Instance.MatchmakeSessionAsync(quick, create);
+            IsQuickMatch = true;
+            Status = session.Players.Count >= LobbySize
+                ? "Match found - hit READY when you are."
+                : "Waiting for a player to join...";
+            ProfileManager.AddAchievement("Wild Swinger - played a random match");
+        }
+        catch (Exception e)
+        {
+            Status = "Matchmaking failed: " + Shorten(e.Message);
+            Debug.LogError("QuickMatch: " + e);
+        }
+    }
+
     public async void JoinByCode(string code)
     {
         if (string.IsNullOrWhiteSpace(code)) { Status = "Enter a lobby code first."; return; }
-        if (session != null) { Status = "Already in a lobby."; return; }
+        if (session != null)
+        {
+            if (session.Players.Count > 1) { Status = "Already in a lobby."; return; }
+            // Alone in our own lobby (e.g. accepting an invite): close it first.
+            try { await session.LeaveAsync(); } catch { }
+            session = null;
+            gameStarted = false;
+        }
         try
         {
             Status = "Signing in...";
@@ -119,6 +162,7 @@ public class SessionManager : MonoBehaviour
         try { await session.LeaveAsync(); } catch { }
         session = null;
         gameStarted = false;
+        IsQuickMatch = false;
         Status = "Left lobby.";
     }
 

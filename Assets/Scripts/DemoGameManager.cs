@@ -3,24 +3,49 @@ using UnityEngine;
 
 // Endless mode rules (attached to the player). Score = how high you climb
 // with the web-swing. The run ends when you fall too far below your peak
-// height. Checkpoint/respawn/goal logic was removed for endless mode.
+// height, or when a brick cuts the rope between the two players.
 public class DemoGameManager : MonoBehaviour
 {
     public static event Action<int> ScoreChanged;        // live score
-    public static event Action<int, int, bool> GameOver; // score, highScore, isNewHigh
+    public static event Action<int, int, bool> GameOver; // score, best for this kind of run, isNewBest
+
+    // Result of the run that just ended, for the game over screen.
+    public static bool LastRunCoop { get; private set; }
+    public static int LastChestCoins { get; private set; }
+    // True from game over until the next run starts on this machine.
+    public static bool RunOver { get; private set; }
+
+    public float StartY => startY;
+    public int Score => score;
 
     float startY;
     float peakY;
     int score;
     bool over;
+    bool resumed;
 
     void Start()
     {
+        RunOver = false;
+        if (resumed) { ScoreChanged?.Invoke(score); return; }
         startY = transform.position.y;
         peakY = startY;
         score = 0;
         over = false;
         ScoreChanged?.Invoke(0);
+    }
+
+    // The host left mid-run: this offline body carries on from the networked
+    // one's start height and score instead of starting again from zero.
+    public void Resume(float fromStartY, int fromScore)
+    {
+        resumed = true;
+        over = false;
+        RunOver = false;
+        startY = fromStartY;
+        score = fromScore;
+        peakY = Mathf.Max(transform.position.y, startY + score / GameConfig.Current.scorePerUnit);
+        ScoreChanged?.Invoke(score);
     }
 
     void Update()
@@ -40,7 +65,7 @@ public class DemoGameManager : MonoBehaviour
             EndGame();
     }
 
-    // Ends the run from an external hazard (e.g. hitting a bird).
+    // Ends the run from outside (rope cut, partner died).
     public void Kill()
     {
         EndGame();
@@ -50,6 +75,7 @@ public class DemoGameManager : MonoBehaviour
     {
         if (over) return;
         over = true;
+        RunOver = true;
 
         // Freeze the player so the corpse doesn't keep swinging.
         foreach (SpringJoint j in GetComponents<SpringJoint>()) Destroy(j);
@@ -66,29 +92,35 @@ public class DemoGameManager : MonoBehaviour
         var controller = GetComponent<WebShooterController>();
         if (controller != null) controller.enabled = false;
 
-        bool newHigh = score > ProfileManager.Profile.highScore;
+        // A run only counts as co-op if the partner is still here at the end.
+        // If they left, the whole run is a solo run (owner decision, Q3).
+        var p = ProfileManager.Profile;
+        bool coop = CoopRunGuard.Coop;
+        LastRunCoop = coop;
+        int best = coop ? p.coopHighScore : p.highScore;
+        bool newHigh = score > best;
         if (newHigh)
         {
-            ProfileManager.Profile.highScore = score;
-            ProfileManager.AddAchievement("New personal best: " + score);
-            ProfileManager.Save(); // persists highScore + pushes to cloud
+            if (coop) p.coopHighScore = score; else p.highScore = score;
+            best = score;
+            ProfileManager.AddAchievement((coop ? "New co-op best: " : "New personal best: ") + score);
         }
 
-        // Co-op runs also count toward the score shared with THIS partner, which
-        // is tracked separately from the solo best (and from every other
-        // partner). CoopRunGuard banks the same thing when a run ends because
-        // somebody disconnected; RecordPairScore is safe to reach twice since it
-        // only ever raises the stored value.
+        var cfg = GameConfig.Current;
+        LastChestCoins = cfg.chestBaseCoins + score / Mathf.Max(1, cfg.chestScorePerCoin);
+        p.coins += LastChestCoins;
+        ProfileManager.AddRunScore(score);
+
+        // Per-partner best, kept apart from both bests above. RecordPairScore
+        // saves; the solo path saves here. One save per run either way.
         string partnerId = NetworkPlayerSetup.PartnerAuthId;
-        if (!string.IsNullOrEmpty(partnerId) && score > 0)
+        if (coop && !string.IsNullOrEmpty(partnerId) && score > 0)
         {
-            bool pairBest = ProfileManager.RecordPairScore(
-                partnerId, NetworkPlayerSetup.PartnerName, score);
-            if (pairBest)
-                ProfileManager.AddAchievement(
-                    "Best with " + NetworkPlayerSetup.PartnerName + ": " + score);
+            if (ProfileManager.RecordPairScore(partnerId, NetworkPlayerSetup.PartnerName, score))
+                ProfileManager.AddAchievement("Best with " + NetworkPlayerSetup.PartnerName + ": " + score);
         }
+        else ProfileManager.Save();
 
-        GameOver?.Invoke(score, ProfileManager.Profile.highScore, newHigh);
+        GameOver?.Invoke(score, best, newHigh);
     }
 }

@@ -161,7 +161,14 @@ public class FriendsUI : MonoBehaviour
             ? "BEST TOGETHER  <color=#FFB80D>" + pair.highScore + "</color>"
             : "no runs together yet";
 
-        var row = NewRow(FriendsManager.DisplayName(r), sub);
+        bool online = FriendsManager.IsOnline(r);
+        var row = NewRow(FriendsManager.DisplayName(r) + (online ? "  <color=#5AE676>online</color>" : ""), sub);
+        // Invites only reach friends who are online at this moment.
+        if (online)
+            AddRowButton(row, "INVITE", new Color(0.20f, 0.55f, 0.30f), 2, async () =>
+            {
+                await FriendsManager.Instance.Invite(id); Redraw();
+            });
         AddRowButton(row, "REMOVE", new Color(0.55f, 0.20f, 0.20f), 1, async () =>
         {
             await FriendsManager.Instance.RemoveFriend(id); Redraw();

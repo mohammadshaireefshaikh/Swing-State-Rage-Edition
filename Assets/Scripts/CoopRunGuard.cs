@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using TMPro;
 using Unity.Netcode;
@@ -6,16 +5,14 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Owns the lifetime of a co-op run and guarantees BOTH players leave together.
+// Watches the connection during a co-op run. The rule (PRD v2): a partner
+// leaving never ends the other player's run.
+//   * friend leaves  -> the host keeps playing; the run now counts as solo
+//   * host leaves    -> the friend's game switches to offline play on the
+//                       spot, same position, speed and score
+//   * you leave      -> your session closes and you go to the menu
 //
-// The rule: a two-player run is only valid with two players in it. The moment
-// either side goes away — clean leave, crash, alt-F4, relay timeout, pulled
-// ethernet cable — the remaining player's run ends, their score is banked
-// against that partner, and they are returned to the menu. Nobody is left
-// swinging alone on a tether attached to a ghost.
-//
-// Lives on the NetworkManager object (DontDestroyOnLoad), so it is present from
-// the menu through the run and survives the scene transition between them.
+// Lives on the NetworkManager object (DontDestroyOnLoad).
 [DefaultExecutionOrder(-8000)]
 public class CoopRunGuard : MonoBehaviour
 {
@@ -24,20 +21,28 @@ public class CoopRunGuard : MonoBehaviour
 
     public static CoopRunGuard Instance { get; private set; }
 
-    // True while a networked run is actually in progress (GameScene + listening).
+    // True while this machine is in a run that is still connected.
     public static bool InNetworkedRun { get; private set; }
 
-    // Set when a run ends abnormally, so the menu can explain itself after load.
+    // True while the partner's body is still in the run. NGO destroys it the
+    // moment they disconnect, so this needs no bookkeeping of its own.
+    public static bool Coop => InNetworkedRun && NetworkPlayerSetup.Remote != null;
+
+    // Shown as a toast by the menu after a load.
     public static string LastAbortReason { get; private set; } = "";
+    public static void ClearAbortReason() { LastAbortReason = ""; }
 
-    // Live score of the LOCAL player, tracked off DemoGameManager's event so
-    // this class needs no reference to the player object.
-    int localScore;
-    bool aborting;
+    bool leaving;
 
-    GameObject overlay;
-    TMP_Text headline;
-    TMP_Text detail;
+    // Our own body, sampled every frame. When the host drops, NGO destroys
+    // the networked body before we can ask it anything.
+    Vector3 snapPos, snapVel;
+    float snapStartY;
+    int snapScore;
+
+    GameObject banner;
+    TMP_Text headline, detail;
+    Coroutine bannerHide;
 
     void Awake()
     {
@@ -47,14 +52,13 @@ public class CoopRunGuard : MonoBehaviour
 
     void OnEnable()
     {
-        DemoGameManager.ScoreChanged += OnScoreChanged;
         SceneManager.sceneLoaded += OnSceneLoaded;
         Hook(true);
+        Net.Hook();
     }
 
     void OnDisable()
     {
-        DemoGameManager.ScoreChanged -= OnScoreChanged;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         Hook(false);
     }
@@ -75,31 +79,31 @@ public class CoopRunGuard : MonoBehaviour
         }
     }
 
-    void OnScoreChanged(int s) { localScore = s; }
-
-    // A join-code run now starts inside the menu scene, so there is no
-    // GameScene load to mark its beginning. GameFlow calls this instead.
+    // A join-code run starts inside the menu scene, so there is no GameScene
+    // load to mark its beginning. GameFlow calls this instead.
     public static void BeginRun()
     {
         InNetworkedRun = true;
-        if (Instance != null) { Instance.localScore = 0; Instance.aborting = false; }
+        if (Instance != null) Instance.leaving = false;
     }
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        var nm = NetworkManager.Singleton;
-        bool networked = nm != null && nm.IsListening;
+        leaving = false;
+        InNetworkedRun = scene.name == GameSceneName && Net.Listening;
+    }
 
-        if (scene.name == GameSceneName && networked)
-        {
-            InNetworkedRun = true;
-            localScore = 0;
-            aborting = false;
-        }
-        else if (scene.name != GameSceneName)
-        {
-            InNetworkedRun = false;
-        }
+    void Update()
+    {
+        if (!InNetworkedRun) return;
+        var nm = NetworkManager.Singleton;
+        var mine = nm != null && nm.LocalClient != null ? nm.LocalClient.PlayerObject : null;
+        if (mine == null) return;
+        snapPos = mine.transform.position;
+        var rb = mine.GetComponent<Rigidbody>();
+        if (rb != null && !rb.isKinematic) snapVel = rb.linearVelocity;
+        var rules = mine.GetComponent<DemoGameManager>();
+        if (rules != null && rules.enabled) { snapStartY = rules.StartY; snapScore = rules.Score; }
     }
 
     // ------------------------------------------------------------- disconnects
@@ -107,179 +111,133 @@ public class CoopRunGuard : MonoBehaviour
     void OnClientDisconnect(ulong clientId)
     {
         var nm = NetworkManager.Singleton;
-        if (nm == null) return;
-
+        if (nm == null || leaving) return;
         bool itWasMe = clientId == nm.LocalClientId;
 
-        // In the menu a departure is not a failure — the lobby just empties.
         if (!InNetworkedRun)
         {
-            if (!itWasMe) Debug.Log("CoopRunGuard: client " + clientId + " left the lobby.");
+            // In the lobby. If the host went away, our session is dead too.
+            if (itWasMe && !nm.IsServer) DropSession();
             return;
         }
 
-        // As the server we also get this callback for our OWN id during a normal
-        // shutdown, which would otherwise re-enter Abort while already aborting.
-        if (nm.IsServer && itWasMe) return;
+        if (nm.IsServer)
+        {
+            // Our own id also arrives here during a normal shutdown.
+            if (!itWasMe) ShowBanner("PARTNER LEFT", "The run continues solo.");
+            return;
+        }
 
-        Abort(itWasMe
-            ? "CONNECTION LOST"
-            : "PARTNER LEFT",
-            itWasMe
-                ? "You were disconnected from the host."
-                : "Your partner disconnected, so the run ended.");
+        GoOffline("HOST LEFT");
     }
 
     void OnTransportFailure()
     {
-        if (!InNetworkedRun) return;
-        Abort("CONNECTION LOST", "The network connection failed.");
+        if (InNetworkedRun && !leaving) GoOffline("CONNECTION LOST");
     }
 
-    // Called by the pause menu's MENU button so a deliberate exit tears the
-    // session down instead of leaving a half-dead NetworkManager behind. The
-    // partner's own guard sees the disconnect and follows.
+    static void DropSession()
+    {
+        if (SessionManager.Instance != null) SessionManager.Instance.LeaveLobby();
+        NetworkPlayerSetup.ClearPartner();
+        MultiplayerConfig.Reset();
+    }
+
+    // The connection is gone but the run is not: carry on alone.
+    void GoOffline(string title)
+    {
+        InNetworkedRun = false;
+        DropSession();
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsListening) nm.Shutdown();
+
+        if (GameFlow.Instance == null)
+        {
+            // LAN run in GameScene has no offline body to switch to.
+            LastAbortReason = title;
+            SceneManager.LoadScene(MenuScene);
+            return;
+        }
+        GameFlow.Instance.ContinueSolo(snapPos, snapVel, snapStartY, snapScore);
+        ShowBanner(title, "The run continues solo.");
+    }
+
+    // LEAVE button and pause > exit. Only the player who pressed it leaves;
+    // the partner's guard sees the disconnect and keeps their run going.
     public void LeaveRun()
     {
-        if (aborting) { return; }
-        if (!InNetworkedRun) { LoadMenu(); return; }
-        Abort("LEAVING", "Ending the run for both players...");
-    }
-
-    void Abort(string title, string message)
-    {
-        if (aborting) return;
-        aborting = true;
+        if (leaving) return;
+        leaving = true;
         InNetworkedRun = false;
-        LastAbortReason = title + " - " + message;
-
-        BankPairScore();
-        FreezeLocalPlayer();
-        ShowOverlay(title, message);
+        Time.timeScale = 1f;
         StartCoroutine(TearDownThenMenu());
-    }
-
-    // Bank the run against this specific partner before the connection details
-    // are gone. Uses the cached partner identity because the remote player
-    // object may already have been destroyed by the time we get here.
-    void BankPairScore()
-    {
-        string partnerId = NetworkPlayerSetup.PartnerAuthId;
-        if (string.IsNullOrEmpty(partnerId) || localScore <= 0) return;
-
-        bool newHigh = ProfileManager.RecordPairScore(
-            partnerId, NetworkPlayerSetup.PartnerName, localScore);
-        Debug.Log("CoopRunGuard: banked " + localScore + " vs " +
-                  NetworkPlayerSetup.PartnerName + (newHigh ? " (NEW PAIR BEST)" : ""));
-    }
-
-    // Stop the local body dead. Without this the player keeps swinging behind
-    // the overlay and can post a higher score after the run has already ended.
-    static void FreezeLocalPlayer()
-    {
-        var nm = NetworkManager.Singleton;
-        if (nm == null || nm.LocalClient.PlayerObject == null) return;
-        var go = nm.LocalClient.PlayerObject.gameObject;
-
-        foreach (var j in go.GetComponents<SpringJoint>()) Destroy(j);
-        // Same trap as DemoGameManager.EndGame: zeroing velocity without
-        // isKinematic leaves gravity running, so the "frozen" body falls forever
-        // behind the overlay.
-        var rb = go.GetComponent<Rigidbody>();
-        if (rb != null && !rb.isKinematic) // already frozen if we died first
-        {
-            rb.linearVelocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
-            rb.isKinematic = true;
-        }
-        var ctrl = go.GetComponent<WebShooterController>();
-        if (ctrl != null) ctrl.enabled = false;
     }
 
     IEnumerator TearDownThenMenu()
     {
-        // Let the player read the message.
-        yield return new WaitForSecondsRealtime(2.5f);
-
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsListening) nm.Shutdown();
-
         // Release the relay lobby too, or the code stays alive and re-joinable.
-        if (SessionManager.Instance != null) SessionManager.Instance.LeaveLobby();
-
-        // A paused-by-offline run must not carry timeScale 0 into the menu.
-        Time.timeScale = 1f;
-
-        LoadMenu();
-    }
-
-    void LoadMenu()
-    {
-        HideOverlay();
-        MultiplayerConfig.Reset();
+        DropSession();
+        while (nm != null && nm.ShutdownInProgress) yield return null;
         SceneManager.LoadScene(MenuScene);
     }
 
-    public static void ClearAbortReason() { LastAbortReason = ""; }
+    // ----------------------------------------------------------------- banner
 
-    // ---------------------------------------------------------------- overlay
-
-    void ShowOverlay(string title, string message)
+    // A strip across the top that fades on its own. It never blocks input:
+    // the player it talks to is still swinging.
+    void ShowBanner(string title, string message)
     {
-        if (overlay == null) BuildOverlay();
-        if (headline != null) headline.text = title;
-        if (detail != null) detail.text = message;
-        if (overlay != null) overlay.SetActive(true);
+        if (banner == null) BuildBanner();
+        headline.text = title;
+        detail.text = message;
+        banner.SetActive(true);
+        if (bannerHide != null) StopCoroutine(bannerHide);
+        bannerHide = StartCoroutine(HideBannerSoon());
     }
 
-    void HideOverlay()
+    IEnumerator HideBannerSoon()
     {
-        if (overlay != null) overlay.SetActive(false);
+        yield return new WaitForSecondsRealtime(3.5f);
+        banner.SetActive(false);
     }
 
-    // Built at runtime, parented to this DontDestroyOnLoad object, so it needs
-    // no scene wiring and survives the load back to the menu.
-    void BuildOverlay()
+    void BuildBanner()
     {
-        var canvasGO = new GameObject("CoopAbortOverlay", typeof(RectTransform));
+        var canvasGO = new GameObject("CoopBanner", typeof(RectTransform));
         canvasGO.transform.SetParent(transform, false);
         var canvas = canvasGO.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        // Just under ConnectivityManager (32000): a dead connection is the more
-        // fundamental problem and should win if both fire at once.
-        canvas.sortingOrder = 31000;
+        canvas.sortingOrder = 31000; // just under ConnectivityManager (32000)
         var scaler = canvasGO.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);
-        canvasGO.AddComponent<GraphicRaycaster>();
 
-        var dim = new GameObject("Dim", typeof(RectTransform));
-        dim.transform.SetParent(canvasGO.transform, false);
-        var drt = dim.GetComponent<RectTransform>();
-        drt.anchorMin = Vector2.zero; drt.anchorMax = Vector2.one;
-        drt.offsetMin = Vector2.zero; drt.offsetMax = Vector2.zero;
-        var dimg = dim.AddComponent<Image>();
-        dimg.color = new Color(0f, 0f, 0f, 0.82f);
-        dimg.raycastTarget = true; // also blocks clicks into the dying scene
+        var strip = new GameObject("Strip", typeof(RectTransform));
+        strip.transform.SetParent(canvasGO.transform, false);
+        var rt = strip.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 1f); rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, -110f);
+        rt.sizeDelta = new Vector2(0f, 110f);
+        var img = strip.AddComponent<Image>();
+        img.color = new Color(0f, 0f, 0f, 0.72f);
+        img.raycastTarget = false;
 
-        headline = MakeText(dim.transform, "Headline", 56f, new Vector2(0f, 30f),
-                            new Color(1f, 0.35f, 0.35f), FontStyles.Bold);
-        detail = MakeText(dim.transform, "Detail", 26f, new Vector2(0f, -40f),
-                          new Color(0.85f, 0.87f, 0.92f), FontStyles.Normal);
-
-        overlay = canvasGO;
-        overlay.SetActive(false);
+        headline = MakeText(strip.transform, 40f, new Vector2(0f, 20f), new Color(1f, 0.72f, 0.2f), FontStyles.Bold);
+        detail = MakeText(strip.transform, 24f, new Vector2(0f, -26f), new Color(0.85f, 0.87f, 0.92f), FontStyles.Normal);
+        banner = canvasGO;
     }
 
-    static TMP_Text MakeText(Transform parent, string name, float size,
-                             Vector2 pos, Color colour, FontStyles style)
+    static TMP_Text MakeText(Transform parent, float size, Vector2 pos, Color colour, FontStyles style)
     {
-        var go = new GameObject(name, typeof(RectTransform));
+        var go = new GameObject("Text", typeof(RectTransform));
         go.transform.SetParent(parent, false);
         var rt = go.GetComponent<RectTransform>();
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = pos;
-        rt.sizeDelta = new Vector2(1200f, 120f);
+        rt.sizeDelta = new Vector2(1200f, 50f);
         var t = go.AddComponent<TextMeshProUGUI>();
         t.fontSize = size;
         t.fontStyle = style;

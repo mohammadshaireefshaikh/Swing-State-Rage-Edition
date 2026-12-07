@@ -43,12 +43,36 @@ public class GameConfig : ScriptableObject
     public float ropeDrag = 0.4f;
 
     [Header("Tether")]
-    [Tooltip("Rope goes taut past this: spring pulls you back.")]
-    public float tetherRestLength = 12f;
-    [Tooltip("Hard cap: you physically cannot get further apart.")]
-    public float tetherMaxLength = 18f;
-    [Tooltip("Spring strength pulling you back once the rope is taut.")]
-    public float tetherPullStrength = 30f;
+    [Tooltip("Rope goes taut past this. About one player height (1.8) plus the gap between the two start stages.")]
+    public float tetherRestLength = 2.3f;
+    [Tooltip("Pull per unit of stretch (acceleration, so mass does not matter).")]
+    public float tetherPullStrength = 40f;
+    [Tooltip("Cap on the pull. A soft capped spring instead of a hard limit, so two machines that disagree slightly do not fight.")]
+    public float tetherMaxForce = 70f;
+    [Tooltip("Damps motion along the rope. Stops the two bodies bouncing against each other.")]
+    public float tetherDamping = 5f;
+    [Tooltip("Seconds to look ahead along the partner's velocity, to hide network delay.")]
+    public float tetherLookahead = 0.1f;
+
+    [Header("Tower")]
+    [Tooltip("Half the gap between the two walls.")]
+    public float towerHalfWidth = 6f;
+    [Tooltip("How fast bricks fall. Fixed speed, straight down, so both machines agree.")]
+    public float brickSpeed = 7f;
+    [Tooltip("Seconds between bricks at the bottom of the tower.")]
+    public float brickStartInterval = 3.5f;
+    [Tooltip("Seconds between bricks once the score reaches Brick Ramp Score.")]
+    public float brickMinInterval = 0.9f;
+    public int brickRampScore = 3000;
+    [Tooltip("No bricks below this score, so the start is calm.")]
+    public int brickStartScore = 100;
+
+    [Header("Rewards")]
+    [Tooltip("Chest coins = this + score / Chest Score Per Coin.")]
+    public int chestBaseCoins = 5;
+    public int chestScorePerCoin = 50;
+    [Tooltip("Coins to paint one body part.")]
+    public int paintCost = 25;
 
     [Header("Score and death")]
     [Tooltip("Score points per world unit climbed.")]

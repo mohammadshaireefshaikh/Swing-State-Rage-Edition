@@ -14,7 +14,6 @@ public class DebugOverlay : MonoBehaviour
     const float RefreshInterval = 0.1f;
     // Tether is reported "at cap" a hair before the exact max, since the
     // spring never sits precisely on the limit.
-    const float CapTolerance = 0.05f;
 
     static DebugOverlay instance;
 
@@ -123,14 +122,14 @@ public class DebugOverlay : MonoBehaviour
             {
                 float dist = Vector3.Distance(Flat(players[0].transform.position), Flat(players[1].transform.position));
                 float rest = GameConfig.Current.tetherRestLength;
-                float max = GameConfig.Current.tetherMaxLength;
                 float stretch = Mathf.Max(0f, dist - rest);
+                float pull = stretch * GameConfig.Current.tetherPullStrength;
 
                 sb.Append("tether ").Append(F(dist))
                   .Append(" / rest ").Append(F(rest))
-                  .Append(" / max ").Append(F(max))
-                  .Append("   stretch ").Append(F(stretch));
-                if (dist >= max - CapTolerance) sb.Append("   AT CAP");
+                  .Append("   stretch ").Append(F(stretch))
+                  .Append("   pull ").Append(F(pull));
+                if (pull >= GameConfig.Current.tetherMaxForce) sb.Append("   AT CAP");
             }
         }
 
