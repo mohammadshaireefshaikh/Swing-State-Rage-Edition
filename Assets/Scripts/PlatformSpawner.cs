@@ -50,13 +50,6 @@ public class PlatformSpawner : MonoBehaviour
     static bool Networked =>
         Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening;
 
-    void Awake()
-    {
-        // A seed left over from the previous run must not be picked up before
-        // this run's host player has spawned.
-        NetworkPlayerSetup.RunSeed = 0;
-    }
-
     void Start()
     {
         nextY = startY;

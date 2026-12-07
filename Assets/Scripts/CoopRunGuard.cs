@@ -77,6 +77,14 @@ public class CoopRunGuard : MonoBehaviour
 
     void OnScoreChanged(int s) { localScore = s; }
 
+    // A join-code run now starts inside the menu scene, so there is no
+    // GameScene load to mark its beginning. GameFlow calls this instead.
+    public static void BeginRun()
+    {
+        InNetworkedRun = true;
+        if (Instance != null) { Instance.localScore = 0; Instance.aborting = false; }
+    }
+
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         var nm = NetworkManager.Singleton;
@@ -178,7 +186,7 @@ public class CoopRunGuard : MonoBehaviour
         // isKinematic leaves gravity running, so the "frozen" body falls forever
         // behind the overlay.
         var rb = go.GetComponent<Rigidbody>();
-        if (rb != null)
+        if (rb != null && !rb.isKinematic) // already frozen if we died first
         {
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;

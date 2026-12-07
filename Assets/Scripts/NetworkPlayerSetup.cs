@@ -108,6 +108,9 @@ public class NetworkPlayerSetup : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         DemoGameManager.GameOver -= OnLocalGameOver;
+        // The seed dies with the host's player, so the next run cannot build
+        // its platforms from this run's value before the new one arrives.
+        if (OwnerClientId == NetworkManager.ServerClientId) RunSeed = 0;
     }
 
     void OnLocalGameOver(int score, int high, bool newHigh)
@@ -152,17 +155,28 @@ public class NetworkPlayerSetup : NetworkBehaviour
     {
         // Spawn at the level's Start marker, offset by client id so the two
         // players don't overlap.
-        GameObject start = GameObject.Find("Start");
-        Vector3 basePos = start != null ? start.transform.position : new Vector3(0f, 1.5f, 0f);
-        transform.position = basePos + Vector3.right * (OwnerClientId * 1.5f);
+        // Menu-scene run: stand on our stage (host centre, friend left) with
+        // input locked; GameFlow unlocks it when the intro is over.
+        bool menuWorld = GameFlow.Instance != null;
+        if (menuWorld)
+        {
+            transform.position = GameFlow.Instance.StagePos(OwnerClientId == NetworkManager.ServerClientId);
+        }
+        else
+        {
+            GameObject start = GameObject.Find("Start");
+            Vector3 basePos = start != null ? start.transform.position : new Vector3(0f, 1.5f, 0f);
+            transform.position = basePos + Vector3.right * (OwnerClientId * 1.5f);
+        }
 
         var rb = GetComponent<Rigidbody>();
         if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
 
         var controller = GetComponent<WebShooterController>();
-        if (controller != null) controller.enabled = true;
+        if (controller != null) controller.enabled = !menuWorld;
         var rules = GetComponent<DemoGameManager>();
-        if (rules != null) rules.enabled = true;
+        if (rules != null) rules.enabled = !menuWorld;
+        if (menuWorld) return; // GameFlow owns the camera there
 
         Camera cam = Camera.main;
         if (cam != null)

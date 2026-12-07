@@ -30,7 +30,7 @@ public class PauseMenuUI : MonoBehaviour
         Time.timeScale = 1f;
 
         // Solo run inside the menu scene: ease the camera back instead of loading.
-        if (GameFlow.Instance != null && GameFlow.Instance.Playing)
+        if (!CoopRunGuard.InNetworkedRun && GameFlow.Instance != null && GameFlow.Instance.Playing)
         {
             confirmPanel.SetActive(false);
             GameFlow.Instance.ReturnToMenu();

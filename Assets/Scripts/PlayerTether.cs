@@ -10,6 +10,7 @@ public class PlayerTether : NetworkBehaviour
     LineRenderer line;
     Rigidbody rb;
     Transform other;
+    float reach; // 0..1: the rope shoots across to the partner instead of popping in
 
     void Awake()
     {
@@ -57,8 +58,11 @@ public class PlayerTether : NetworkBehaviour
             else
             {
                 line.enabled = true;
-                line.SetPosition(0, transform.position + Vector3.up * 0.9f);
-                line.SetPosition(1, other.position + Vector3.up * 0.9f);
+                reach = Mathf.MoveTowards(reach, 1f, Time.deltaTime / 1.2f);
+                Vector3 from = transform.position + Vector3.up * 0.9f;
+                Vector3 to = other.position + Vector3.up * 0.9f;
+                line.SetPosition(0, from);
+                line.SetPosition(1, Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, reach)));
             }
         }
     }

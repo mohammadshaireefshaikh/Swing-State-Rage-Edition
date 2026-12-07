@@ -67,6 +67,21 @@ public class PlayerSpawner : MonoBehaviour
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer) return;
         if (SceneManager.GetActiveScene().name != GameSceneName) return;
+        Spawn(clientId);
+    }
+
+    // Join-code co-op runs inside the menu scene: ReadyUpController calls this
+    // when the countdown ends, so bodies appear only once the run starts.
+    public void SpawnAll()
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer) return;
+        foreach (ulong id in nm.ConnectedClientsIds) Spawn(id);
+    }
+
+    void Spawn(ulong clientId)
+    {
+        var nm = NetworkManager.Singleton;
         if (playerPrefab == null) { Debug.LogError("PlayerSpawner: playerPrefab not set."); return; }
 
         if (nm.ConnectedClients.TryGetValue(clientId, out var client) && client.PlayerObject != null)

@@ -84,9 +84,9 @@ public class EndlessUI : MonoBehaviour
     // Button hooks.
     public void Retry()
     {
+        if (LeaveCoopRun()) return;
         // Solo run inside the menu scene: both buttons ease back to the menu.
         if (GameFlow.Instance != null) { GameFlow.Instance.ReturnToMenu(); return; }
-        if (LeaveCoopRun()) return;
         Time.timeScale = 1f;
         UnityEngine.SceneManagement.SceneManager.LoadScene(
             UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
@@ -94,8 +94,8 @@ public class EndlessUI : MonoBehaviour
 
     public void ToMenu()
     {
-        if (GameFlow.Instance != null) { GameFlow.Instance.ReturnToMenu(); return; }
         if (LeaveCoopRun()) return;
+        if (GameFlow.Instance != null) { GameFlow.Instance.ReturnToMenu(); return; }
         Time.timeScale = 1f;
         var nm = Unity.Netcode.NetworkManager.Singleton;
         if (nm != null && nm.IsListening) nm.Shutdown();

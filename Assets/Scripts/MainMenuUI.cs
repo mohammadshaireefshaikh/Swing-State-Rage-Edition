@@ -17,8 +17,35 @@ public class MainMenuUI : MonoBehaviour
     public GameObject friendsPanel;
     public TMP_InputField addressInput;
 
+    TMP_Text startLabel;
+    string startText;
+    bool wasPartner;
+
+    // Co-op lobby: once a friend is in, both land on the home screen and the
+    // START button becomes the READY toggle (with the countdown on it).
+    void Update()
+    {
+        var nm = NetworkManager.Singleton;
+        bool partner = nm != null && nm.IsListening && ReadyUpController.PartnerPresent;
+        if (partner && !wasPartner) ShowHome();
+        wasPartner = partner;
+
+        if (startLabel == null) return;
+        if (!partner) startLabel.text = startText;
+        else if (!ReadyUpController.LocalReady) startLabel.text = "R E A D Y";
+        else if (ReadyUpController.CountdownActive)
+            startLabel.text = "STARTING " + Mathf.CeilToInt(ReadyUpController.CountdownRemaining);
+        else startLabel.text = "WAITING";
+    }
+
     void Start()
     {
+        if (homePanel != null)
+        {
+            var sb = homePanel.transform.Find("StartButton");
+            if (sb != null) startLabel = sb.GetComponentInChildren<TMP_Text>(true);
+            if (startLabel != null) startText = startLabel.text;
+        }
         ShowHome();
         // Apply the saved color to the lobby character on boot.
         GameObject menuChar = GameObject.Find("MenuCharacter");
@@ -100,10 +127,12 @@ public class MainMenuUI : MonoBehaviour
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsListening)
         {
-            if (nm.IsHost)
-                nm.SceneManager.LoadScene(LevelSceneName, LoadSceneMode.Single);
+            // In a lobby this button is the READY toggle; the run itself is
+            // started by ReadyUpController once the countdown ends.
+            if (ReadyUpController.PartnerPresent && ReadyUpController.Instance != null)
+                ReadyUpController.Instance.SetLocalReady(!ReadyUpController.LocalReady);
             else
-                Debug.Log("Waiting for the host to start the game.");
+                ShowToast("Waiting for your friend to join.");
             return;
         }
 

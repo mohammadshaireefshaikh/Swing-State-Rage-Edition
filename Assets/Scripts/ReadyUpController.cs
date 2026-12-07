@@ -28,6 +28,7 @@ public class ReadyUpController : MonoBehaviour
 
     const string ReadyMsg = "SS_Ready";   // client -> server
     const string StateMsg = "SS_Lobby";   // server -> clients
+    const string StartMsg = "SS_Start";   // server -> clients: begin the run in the menu scene
 
     // Tunables kept as consts because both sides must agree; the server is the
     // only one that counts, but the client uses these for its own display text.
@@ -133,6 +134,7 @@ public class ReadyUpController : MonoBehaviour
         // The host is also a client and must render the same state, so both
         // roles subscribe to the broadcast.
         cmm.RegisterNamedMessageHandler(StateMsg, OnStateReceived);
+        cmm.RegisterNamedMessageHandler(StartMsg, OnStartReceived);
         registered = true;
     }
 
@@ -145,6 +147,7 @@ public class ReadyUpController : MonoBehaviour
         {
             cmm.UnregisterNamedMessageHandler(ReadyMsg);
             cmm.UnregisterNamedMessageHandler(StateMsg);
+            cmm.UnregisterNamedMessageHandler(StartMsg);
         }
         registered = false;
     }
@@ -175,6 +178,11 @@ public class ReadyUpController : MonoBehaviour
     {
         reader.ReadValueSafe(out bool ready);
         serverReady[senderId] = ready;
+    }
+
+    void OnStartReceived(ulong senderId, FastBufferReader reader)
+    {
+        if (GameFlow.Instance != null) GameFlow.Instance.StartCoopRun();
     }
 
     void OnStateReceived(ulong senderId, FastBufferReader reader)
@@ -320,6 +328,28 @@ public class ReadyUpController : MonoBehaviour
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || launched) return;
         launched = true;
+
+        // The run happens right here in the menu scene: spawn both bodies on
+        // the stages and tell every machine to start its intro. No scene load.
+        if (GameFlow.Instance != null)
+        {
+            Debug.Log("ReadyUpController: countdown finished - starting the run in the menu scene");
+            var spawner = GetComponent<PlayerSpawner>();
+            if (spawner == null) spawner = FindFirstObjectByType<PlayerSpawner>();
+            spawner.SpawnAll();
+            foreach (ulong id in nm.ConnectedClientsIds)
+            {
+                if (id == nm.LocalClientId) continue;
+                using (var writer = new FastBufferWriter(sizeof(bool), Allocator.Temp))
+                {
+                    writer.WriteValueSafe(true);
+                    nm.CustomMessagingManager.SendNamedMessage(StartMsg, id, writer, NetworkDelivery.Reliable);
+                }
+            }
+            GameFlow.Instance.StartCoopRun();
+            return;
+        }
+
         Debug.Log("ReadyUpController: countdown finished - loading " + GameSceneName);
         nm.SceneManager.LoadScene(GameSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
     }
