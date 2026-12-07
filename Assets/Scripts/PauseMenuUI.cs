@@ -29,6 +29,14 @@ public class PauseMenuUI : MonoBehaviour
     {
         Time.timeScale = 1f;
 
+        // Solo run inside the menu scene: ease the camera back instead of loading.
+        if (GameFlow.Instance != null && GameFlow.Instance.Playing)
+        {
+            confirmPanel.SetActive(false);
+            GameFlow.Instance.ReturnToMenu();
+            return;
+        }
+
         // Routed through CoopRunGuard so a deliberate exit does everything an
         // unexpected one does: bank the pair score, release the relay lobby (a
         // bare Shutdown() left the join code alive and re-joinable), and end the

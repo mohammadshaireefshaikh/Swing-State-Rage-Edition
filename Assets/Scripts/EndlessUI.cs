@@ -71,9 +71,22 @@ public class EndlessUI : MonoBehaviour
         t.localScale = Vector3.one;
     }
 
+    // Co-op: a local scene reload (Retry) would rip one client out of the
+    // shared session, and a bare Shutdown leaves the relay lobby joinable. Both
+    // buttons end the run for the pair the same way the pause menu does.
+    static bool LeaveCoopRun()
+    {
+        if (!CoopRunGuard.InNetworkedRun || CoopRunGuard.Instance == null) return false;
+        CoopRunGuard.Instance.LeaveRun();
+        return true;
+    }
+
     // Button hooks.
     public void Retry()
     {
+        // Solo run inside the menu scene: both buttons ease back to the menu.
+        if (GameFlow.Instance != null) { GameFlow.Instance.ReturnToMenu(); return; }
+        if (LeaveCoopRun()) return;
         Time.timeScale = 1f;
         UnityEngine.SceneManagement.SceneManager.LoadScene(
             UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
@@ -81,6 +94,8 @@ public class EndlessUI : MonoBehaviour
 
     public void ToMenu()
     {
+        if (GameFlow.Instance != null) { GameFlow.Instance.ReturnToMenu(); return; }
+        if (LeaveCoopRun()) return;
         Time.timeScale = 1f;
         var nm = Unity.Netcode.NetworkManager.Singleton;
         if (nm != null && nm.IsListening) nm.Shutdown();

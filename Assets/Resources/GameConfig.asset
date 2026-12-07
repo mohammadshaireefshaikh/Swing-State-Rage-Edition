@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: GameConfig
   m_EditorClassIdentifier: Assembly-CSharp::GameConfig
   maxWebRange: 10
+  webShootSpeed: 30
   pullSpeed: 6
   slackSpeed: 6
   spring: 60

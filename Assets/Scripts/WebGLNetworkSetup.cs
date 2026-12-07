@@ -25,7 +25,13 @@ public class WebGLNetworkSetup : MonoBehaviour
 {
     void Awake()
     {
-#if UNITY_WEBGL && !UNITY_EDITOR
+        // UNITY_WEBGL alone, NOT "&& !UNITY_EDITOR": the SDK picks WSS with a
+        // plain "#if UNITY_WEBGL" (RelayProtocol.Default), which is also true
+        // inside the editor once the build target is switched to Web. Excluding
+        // the editor here left it with WSS relay data and the flag off, so
+        // hosting or joining from the editor failed right after a platform
+        // switch. The transport's WebSocket client works in the editor too.
+#if UNITY_WEBGL
         var nm = GetComponent<NetworkManager>();
         if (nm == null) nm = NetworkManager.Singleton;
         if (nm == null)
@@ -45,7 +51,7 @@ public class WebGLNetworkSetup : MonoBehaviour
         }
 
         transport.UseWebSockets = true;
-        Debug.Log("WebGLNetworkSetup: UseWebSockets enabled for the browser build.");
+        Debug.Log("WebGLNetworkSetup: UseWebSockets enabled (Web build target).");
 #endif
     }
 }

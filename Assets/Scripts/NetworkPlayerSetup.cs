@@ -17,6 +17,27 @@ public class NetworkPlayerSetup : NetworkBehaviour
     readonly NetworkVariable<FixedString64Bytes> authId = new NetworkVariable<FixedString64Bytes>(
         default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
+    // Web state, so the partner sees this player's webs and arm aim. Bit 0 =
+    // left web out, bit 1 = right web out.
+    readonly NetworkVariable<byte> webFlags = new NetworkVariable<byte>(
+        0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    readonly NetworkVariable<Vector3> leftAnchor = new NetworkVariable<Vector3>(
+        default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    readonly NetworkVariable<Vector3> rightAnchor = new NetworkVariable<Vector3>(
+        default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    // Shared fate: one player dying ends the run for both.
+    readonly NetworkVariable<bool> dead = new NetworkVariable<bool>(
+        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    // Written by the host's player only. Both clients build the platforms from
+    // this seed, so they see the same rocks in the same places.
+    readonly NetworkVariable<int> runSeed = new NetworkVariable<int>(
+        0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    // 0 = not known yet. PlatformSpawner waits for it in a networked run.
+    public static int RunSeed;
+
+    WebShooterController web;
+
     // Cached identity of the REMOTE player, kept as statics so CoopRunGuard can
     // still bank a pair score after the remote object has been destroyed.
     public static string PartnerAuthId { get; private set; } = "";
@@ -37,6 +58,21 @@ public class NetworkPlayerSetup : NetworkBehaviour
         authId.OnValueChanged += (_, v) => { if (!IsOwner) PartnerAuthId = v.ToString(); };
 
         gameObject.name = IsOwner ? "Player (You)" : "Player (Friend)";
+        web = GetComponent<WebShooterController>();
+
+        if (OwnerClientId == NetworkManager.ServerClientId)
+        {
+            if (IsOwner) runSeed.Value = Random.Range(1, int.MaxValue);
+            runSeed.OnValueChanged += (_, v) => RunSeed = v;
+            RunSeed = runSeed.Value;
+        }
+
+        if (IsOwner) DemoGameManager.GameOver += OnLocalGameOver;
+        else
+        {
+            dead.OnValueChanged += (_, v) => { if (v) KillLocalPlayer(); };
+            if (dead.Value) KillLocalPlayer();
+        }
 
         if (IsOwner)
         {
@@ -66,6 +102,43 @@ public class NetworkPlayerSetup : NetworkBehaviour
         {
             PartnerName = playerName.Value.ToString();
             PartnerAuthId = authId.Value.ToString();
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        DemoGameManager.GameOver -= OnLocalGameOver;
+    }
+
+    void OnLocalGameOver(int score, int high, bool newHigh)
+    {
+        if (IsSpawned && IsOwner) dead.Value = true;
+    }
+
+    // The partner died: end our own run too (Kill is safe to call twice).
+    void KillLocalPlayer()
+    {
+        var nm = NetworkManager.Singleton;
+        var mine = nm != null && nm.LocalClient != null ? nm.LocalClient.PlayerObject : null;
+        if (mine == null) return;
+        var rules = mine.GetComponent<DemoGameManager>();
+        if (rules != null && rules.enabled) rules.Kill();
+    }
+
+    void Update()
+    {
+        if (!IsSpawned || web == null) return;
+        if (IsOwner)
+        {
+            // NetworkVariables only send when the value actually changes.
+            webFlags.Value = (byte)((web.LeftAttached ? 1 : 0) | (web.RightAttached ? 2 : 0));
+            if (web.LeftAttached) leftAnchor.Value = web.LeftAnchor;
+            if (web.RightAttached) rightAnchor.Value = web.RightAnchor;
+        }
+        else
+        {
+            web.SetRemoteWebs((webFlags.Value & 1) != 0, leftAnchor.Value,
+                              (webFlags.Value & 2) != 0, rightAnchor.Value);
         }
     }
 

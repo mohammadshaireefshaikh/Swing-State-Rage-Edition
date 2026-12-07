@@ -58,6 +58,13 @@ public class AtmosphereController : MonoBehaviour
 
     void Update()
     {
+        // Co-op: the scene's offline player is destroyed and the real (local)
+        // one spawns later, so look it up whenever it is missing.
+        if (player == null)
+        {
+            var w = Object.FindFirstObjectByType<WebShooterController>();
+            if (w != null) player = w.transform;
+        }
         float h = player != null ? player.position.y : 0f;
         float phase = Mathf.Repeat(startPhase + h / Mathf.Max(1f, heightPerCycle), 1f);
 

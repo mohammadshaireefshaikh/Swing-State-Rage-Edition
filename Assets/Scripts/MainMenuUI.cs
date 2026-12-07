@@ -108,6 +108,8 @@ public class MainMenuUI : MonoBehaviour
         }
 
         MultiplayerConfig.Reset();
+        // Solo: the run starts right here in the menu scene (camera eases out).
+        if (GameFlow.Instance != null) { GameFlow.Instance.StartRun(); return; }
         SceneManager.LoadScene(LevelSceneName);
     }
 

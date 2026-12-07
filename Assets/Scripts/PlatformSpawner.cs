@@ -35,16 +35,51 @@ public class PlatformSpawner : MonoBehaviour
 
     float nextY;
     readonly List<GameObject> live = new List<GameObject>();
-    readonly Stack<GameObject> pool = new Stack<GameObject>();
+    // One pool per rock shape (key = index into platformPrefab, -1 = cube), so
+    // platform N is the same shape on both co-op clients whatever each one has
+    // recycled so far.
+    readonly Dictionary<GameObject, int> kindOf = new Dictionary<GameObject, int>();
+    readonly Dictionary<int, Stack<GameObject>> pools = new Dictionary<int, Stack<GameObject>>();
+
+    // All layout randomness comes from here, never UnityEngine.Random. In
+    // co-op it is seeded with the host's run seed, so both players get the
+    // identical tower.
+    System.Random rng;
+    float Rand(float min, float max) { return min + (float)rng.NextDouble() * (max - min); }
+
+    static bool Networked =>
+        Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening;
+
+    void Awake()
+    {
+        // A seed left over from the previous run must not be picked up before
+        // this run's host player has spawned.
+        NetworkPlayerSetup.RunSeed = 0;
+    }
 
     void Start()
+    {
+        nextY = startY;
+    }
+
+    // In co-op the scene's offline player is destroyed and the real one spawns
+    // later, so the reference is looked up whenever it is missing. Only the
+    // local player's controller is enabled, which is the one this finds.
+    bool Ready()
     {
         if (player == null)
         {
             var wsc = Object.FindFirstObjectByType<WebShooterController>();
-            if (wsc != null) player = wsc.transform;
+            if (wsc == null) return false;
+            player = wsc.transform;
         }
-        nextY = startY;
+        if (rng == null)
+        {
+            if (!Networked) rng = new System.Random();
+            else if (NetworkPlayerSetup.RunSeed != 0) rng = new System.Random(NetworkPlayerSetup.RunSeed);
+            else return false; // host's seed not here yet
+        }
+        return true;
     }
 
     // --- Anti-stuck: if the player hasn't moved anywhere for a while, pull the
@@ -88,9 +123,11 @@ public class PlatformSpawner : MonoBehaviour
 
     void Update()
     {
-        if (player == null) return;
+        if (!Ready()) return;
 
-        CheckStuck();
+        // Solo only: the rescue moves a rock on this machine alone, which in
+        // co-op would put it somewhere the partner cannot see.
+        if (!Networked) CheckStuck();
 
         while (nextY < player.position.y + spawnAheadY)
         {
@@ -105,7 +142,7 @@ public class PlatformSpawner : MonoBehaviour
             if (live[i].transform.position.y < player.position.y - despawnBelowY)
             {
                 live[i].SetActive(false);
-                pool.Push(live[i]);
+                pools[kindOf[live[i]]].Push(live[i]);
                 live.RemoveAt(i);
             }
         }
@@ -113,15 +150,20 @@ public class PlatformSpawner : MonoBehaviour
 
     void Spawn(float y)
 {
-    GameObject p = pool.Count > 0 ? pool.Pop() : Create();
+    // Shape, gap and side are drawn in a fixed order for every platform, so
+    // the sequence depends only on the seed.
+    int kind = PickKind();
+    if (!pools.TryGetValue(kind, out var pool)) pools[kind] = pool = new Stack<GameObject>();
+    GameObject p = pool.Count > 0 ? pool.Pop() : Create(kind);
+    kindOf[p] = kind;
 
     float dy = hasLast ? y - lastPos.y : stepY;
-    float gap = Random.Range(minGap, maxGap);
+    float gap = Rand(minGap, maxGap);
     // Horizontal offset that makes the straight-line distance from the last
     // platform equal `gap` (0 if the vertical rise already covers it).
     float dx = Mathf.Sqrt(Mathf.Max(0f, gap * gap - dy * dy));
 
-    float side = Random.value < 0.5f ? -1f : 1f;
+    float side = rng.NextDouble() < 0.5 ? -1f : 1f;
     if (Mathf.Abs(lastPos.x + dx * side) > xRange) side = -side; // stay in bounds
     float x = hasLast ? lastPos.x + dx * side : 0f;
 
@@ -138,22 +180,23 @@ public class PlatformSpawner : MonoBehaviour
 }
 
     // Random pick from the assigned prefabs, skipping empty inspector slots.
-    GameObject PickPrefab()
+    // Returns the list index, or -1 for the gray-box cube.
+    int PickKind()
     {
-        if (platformPrefab == null || platformPrefab.Count == 0) return null;
-        int start = Random.Range(0, platformPrefab.Count);
+        if (platformPrefab == null || platformPrefab.Count == 0) return -1;
+        int start = rng.Next(platformPrefab.Count);
         for (int i = 0; i < platformPrefab.Count; i++)
         {
-            var candidate = platformPrefab[(start + i) % platformPrefab.Count];
-            if (candidate != null) return candidate;
+            int k = (start + i) % platformPrefab.Count;
+            if (platformPrefab[k] != null) return k;
         }
-        return null;
+        return -1;
     }
 
-    GameObject Create()
+    GameObject Create(int kind)
     {
         // Prefab from an art pack, if any are assigned.
-        GameObject source = PickPrefab();
+        GameObject source = kind >= 0 ? platformPrefab[kind] : null;
         if (source != null)
         {
             var pf = Instantiate(source, transform);

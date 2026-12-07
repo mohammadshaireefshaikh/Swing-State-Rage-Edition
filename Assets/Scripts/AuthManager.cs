@@ -20,8 +20,12 @@ public class AuthManager : MonoBehaviour
 {
     public static AuthManager Instance { get; private set; }
 
-    public bool IsSignedIn => AuthenticationService.Instance != null
-                              && AuthenticationService.Instance.IsSignedIn;
+    // AuthenticationService.Instance THROWS (never returns null) until Unity
+    // Services are initialised, e.g. before login or after a script reload
+    // during play. Every per-frame caller goes through here, so guard once.
+    static bool Ready => UnityServices.State == ServicesInitializationState.Initialized;
+
+    public bool IsSignedIn => Ready && AuthenticationService.Instance.IsSignedIn;
     public string PlayerId => IsSignedIn ? AuthenticationService.Instance.PlayerId : null;
     public string Status { get; private set; } = "";
     // The account name the player signed in with — also used as the in-game
@@ -83,8 +87,7 @@ public class AuthManager : MonoBehaviour
 
     // True when the Authentication package still holds an encrypted session
     // token for this machine (its own storage, ~30-day lifetime).
-    public bool HasCachedToken => AuthenticationService.Instance != null
-                                  && AuthenticationService.Instance.SessionTokenExists;
+    public bool HasCachedToken => Ready && AuthenticationService.Instance.SessionTokenExists;
 
     // Sign in without a password using the cached session token, but only if
     // OUR record (SessionCache) is younger than SessionCache.MaxDays. Returns
@@ -176,7 +179,7 @@ public class AuthManager : MonoBehaviour
     {
         try
         {
-            if (AuthenticationService.Instance != null)
+            if (Ready)
             {
                 // clearCredentials: true also wipes the package's session token.
                 if (IsSignedIn) AuthenticationService.Instance.SignOut(true);

@@ -32,17 +32,15 @@ public class HazardSpawner : MonoBehaviour
     void OnDisable() { DemoGameManager.ScoreChanged -= OnScore; }
     void OnScore(int s) { score = s; }
 
-    void Start()
+    void Update()
     {
+        // Looked up whenever missing: in co-op the scene's offline player is
+        // destroyed and the real (local) one spawns later.
         if (player == null)
         {
             var wsc = Object.FindFirstObjectByType<WebShooterController>();
             if (wsc != null) player = wsc.transform;
         }
-    }
-
-    void Update()
-    {
         if (player == null || birdPrefab == null || score < startScore) return;
 
         timer -= Time.deltaTime;

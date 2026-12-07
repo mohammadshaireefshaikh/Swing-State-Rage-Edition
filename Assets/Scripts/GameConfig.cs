@@ -9,6 +9,8 @@ public class GameConfig : ScriptableObject
     [Header("Web")]
     [Tooltip("Furthest a web can reach to find an anchor.")]
     public float maxWebRange = 10f;
+    [Tooltip("How fast a fired web travels to its anchor. 30 = about 0.33 s at max range.")]
+    public float webShootSpeed = 30f;
     [Tooltip("Reel-in speed (W / Q, joystick up).")]
     public float pullSpeed = 6f;
     [Tooltip("Slack-out speed (S / E, joystick down).")]
