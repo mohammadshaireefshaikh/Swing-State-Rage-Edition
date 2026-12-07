@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6d8dbc32591cebdc6549531cd51c5eb0, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Assembly-CSharp::GameConfig
-  maxWebRange: 10
+  maxWebRange: 15
   webShootSpeed: 30
   pullSpeed: 6
   slackSpeed: 6

@@ -88,6 +88,31 @@ public class GameFlow : MonoBehaviour
 
     void OnDestroy() { if (Instance == this) Instance = null; }
 
+    // Solo RETRY: reload for a clean tower, then go straight into the run.
+    // The menu never shows; the camera pulls back and the player can swing.
+    static bool restartOnLoad;
+
+    public void RetrySolo()
+    {
+        if (!Playing || returning) return;
+        returning = true;
+        Time.timeScale = 1f;
+        restartOnLoad = true;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+    }
+
+    IEnumerator Start()
+    {
+        if (!restartOnLoad) yield break;
+        restartOnLoad = false;
+        menuGroup.alpha = 0f;
+        menuGroup.interactable = false;
+        menuGroup.blocksRaycasts = false;
+        yield return null; // let the rest of the scene finish its own Start
+        if (!Net.Listening) StartRun();
+        else { menuGroup.alpha = 1f; menuGroup.interactable = true; menuGroup.blocksRaycasts = true; }
+    }
+
     // Connected, and the other player has not left. (ReadyUpController's own
     // flag is not refreshed during a run.)
     static bool PairTogether =>

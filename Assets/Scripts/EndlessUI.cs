@@ -83,7 +83,9 @@ public class EndlessUI : MonoBehaviour
     // Leaving the partner is the separate LEAVE button.
     public void Retry()
     {
-        ReadyUpController.ReadyOnReturn = Net.Listening;
+        // Solo: straight back into a new run, no stop at the home screen.
+        if (!Net.Listening && GameFlow.Instance != null) { GameFlow.Instance.RetrySolo(); return; }
+        ReadyUpController.ReadyOnReturn = true;
         ToMenu();
     }
 
