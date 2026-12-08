@@ -50,12 +50,12 @@ public class Juice : MonoBehaviour
     public static void Coin(Vector3 pos)
     {
         if (inst == null) return;
-        inst.Burst(pos, new Color(1f, 0.78f, 0.15f), 14, 5f);
+        if (!Fx(JuiceAssets.Get()?.coinFx, pos)) inst.Burst(pos, new Color(1f, 0.78f, 0.15f), 14, 5f);
         int combo = Time.unscaledTime - inst.lastCoin < 1.5f ? inst.combo + 1 : 1;
         inst.combo = combo;
         inst.lastCoin = Time.unscaledTime;
         Sfx(combo % 2 == 0 ? "coin2" : "coin", 1f + Mathf.Min(combo - 1, 8) * 0.06f, 0.6f); // pitch climbs with the chain
-        if (combo >= 3 && combo % 3 == 0) Sfx("combo", 1f, 0.5f);
+        if (combo >= 3 && combo % 3 == 0) { Sfx("combo", 1f, 0.5f); Fx(JuiceAssets.Get()?.comboFx, pos); }
         if (combo >= 3)
             TowerSpawner.Popup("x" + combo + " COMBO!", pos + Vector3.up * 0.8f, new Color(1f, 0.45f, 0.75f));
     }
@@ -63,7 +63,7 @@ public class Juice : MonoBehaviour
     public static void Latch(Vector3 pos)
     {
         if (inst == null) return;
-        inst.Burst(pos, new Color(0.85f, 0.95f, 1f), 6, 3f);
+        if (!Fx(JuiceAssets.Get()?.latchFx, pos)) inst.Burst(pos, new Color(0.85f, 0.95f, 1f), 6, 3f);
         CameraFollow.Shake(0.04f);
         Sfx("latch", 1f, 0.35f);
     }
@@ -71,9 +71,31 @@ public class Juice : MonoBehaviour
     public static void Death()
     {
         if (inst == null) return;
+        var cam = Camera.main;
+        if (cam != null) Fx(JuiceAssets.Get()?.deathFx, cam.transform.position + cam.transform.forward * 6f);
         CameraFollow.Shake(0.5f);
         Sfx("death", 0.9f, 0.9f);
         if (!Calm) inst.StartCoroutine(inst.HitStop(0.12f));
+    }
+
+    // Imported Cartoon FX prefab, if the slot is filled. Returns false so the
+    // caller can fall back to the code-made burst.
+    static bool Fx(GameObject prefab, Vector3 pos)
+    {
+        if (prefab == null) return false;
+        var go = Instantiate(prefab, pos, Quaternion.identity);
+        Destroy(go, 3f); // CFXR effects are all under 3 s
+        return true;
+    }
+
+    // Wind at altitude under everything; quiet so it never fights the SFX.
+    AudioSource ambient;
+    void Ambient()
+    {
+        var clip = JuiceAssets.Get()?.ambientLoop;
+        if (clip == null || (ambient != null && ambient.isPlaying)) return;
+        if (ambient == null) ambient = gameObject.AddComponent<AudioSource>();
+        ambient.clip = clip; ambient.loop = true; ambient.volume = 0.25f; ambient.Play();
     }
 
     IEnumerator HitStop(float seconds)
@@ -127,6 +149,7 @@ public class Juice : MonoBehaviour
 
     void Look()
     {
+        Ambient();
         var cam = Camera.main;
         if (cam == null) return;
         baseFov = -1f;
