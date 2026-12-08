@@ -53,7 +53,7 @@ public class AtmosphereController : MonoBehaviour
             RenderSettings.skybox = skyInstance;
         }
         RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogMode = FogMode.Linear; // distances come from CityBackdrop
     }
 
     void Update()
@@ -77,7 +77,6 @@ public class AtmosphereController : MonoBehaviour
         tint = Color.Lerp(tint, duskColor, dusk * 0.75f);
 
         RenderSettings.fogColor = tint;
-        RenderSettings.fogDensity = Mathf.Lerp(fogDensityNight, fogDensityDay, daylight);
         RenderSettings.ambientIntensity = Mathf.Lerp(0.25f, 1f, daylight);
 
         if (sun != null)
