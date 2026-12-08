@@ -76,6 +76,7 @@ public class DemoGameManager : MonoBehaviour
         if (over) return;
         over = true;
         RunOver = true;
+        Juice.Death();
 
         // Freeze the player so the corpse doesn't keep swinging.
         foreach (SpringJoint j in GetComponents<SpringJoint>()) Destroy(j);

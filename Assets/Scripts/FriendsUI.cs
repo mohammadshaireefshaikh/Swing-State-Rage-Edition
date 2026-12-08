@@ -130,11 +130,11 @@ public class FriendsUI : MonoBehaviour
     {
         string id = r.Member != null ? r.Member.Id : null;
         var row = NewRow(FriendsManager.DisplayName(r), "wants to be friends");
-        AddRowButton(row, "ACCEPT", new Color(0.20f, 0.62f, 0.28f), 2, async () =>
+        AddRowButton(row, "ACCEPT", UiStyle.Go, 2, async () =>
         {
             await FriendsManager.Instance.Accept(id); Redraw();
         });
-        AddRowButton(row, "DECLINE", new Color(0.45f, 0.45f, 0.50f), 1, async () =>
+        AddRowButton(row, "DECLINE", UiStyle.Neutral, 1, async () =>
         {
             await FriendsManager.Instance.Decline(id); Redraw();
         });
@@ -144,7 +144,7 @@ public class FriendsUI : MonoBehaviour
     {
         string id = r.Member != null ? r.Member.Id : null;
         var row = NewRow(FriendsManager.DisplayName(r), "request pending");
-        AddRowButton(row, "CANCEL", new Color(0.45f, 0.45f, 0.50f), 1, async () =>
+        AddRowButton(row, "CANCEL", UiStyle.Neutral, 1, async () =>
         {
             await FriendsManager.Instance.CancelOutgoing(id); Redraw();
         });
@@ -165,11 +165,11 @@ public class FriendsUI : MonoBehaviour
         var row = NewRow(FriendsManager.DisplayName(r) + (online ? "  <color=#5AE676>online</color>" : ""), sub);
         // Invites only reach friends who are online at this moment.
         if (online)
-            AddRowButton(row, "INVITE", new Color(0.20f, 0.55f, 0.30f), 2, async () =>
+            AddRowButton(row, "INVITE", UiStyle.Go, 2, async () =>
             {
                 await FriendsManager.Instance.Invite(id); Redraw();
             });
-        AddRowButton(row, "REMOVE", new Color(0.55f, 0.20f, 0.20f), 1, async () =>
+        AddRowButton(row, "REMOVE", UiStyle.Danger, 1, async () =>
         {
             await FriendsManager.Instance.RemoveFriend(id); Redraw();
         });
@@ -234,15 +234,39 @@ public class FriendsUI : MonoBehaviour
         rt.sizeDelta = new Vector2(w, h);
 
         var img = go.AddComponent<Image>();
-        img.color = colour;
         var btn = go.AddComponent<Button>();
         btn.targetGraphic = img;
-        btn.onClick.AddListener(() => onClick());
+        UiStyle.Apply(btn, img, colour);
 
         var t = Text(go.transform, label, 18f, TextAlignmentOptions.Center,
                      Color.white, FontStyles.Bold);
         Stretch(t.rectTransform, 0f);
         t.raycastTarget = false;
+
+        // REMOVE can't be undone: the first tap asks, a second tap within 3s
+        // does it. Every action locks the row's buttons until the list redraws,
+        // so a slow network can't turn one tap into two requests.
+        bool destructive = label == "REMOVE";
+        float armedUntil = -1f;
+        btn.onClick.AddListener(() =>
+        {
+            if (destructive && Time.unscaledTime > armedUntil)
+            {
+                armedUntil = Time.unscaledTime + 3f;
+                t.text = "SURE?";
+                StartCoroutine(Disarm(t, label, () => armedUntil));
+                return;
+            }
+            foreach (var b in row.GetComponentsInChildren<Button>()) b.interactable = false;
+            t.text = "...";
+            onClick();
+        });
+    }
+
+    static System.Collections.IEnumerator Disarm(TMP_Text t, string label, System.Func<float> until)
+    {
+        while (Time.unscaledTime <= until()) yield return null;
+        if (t != null && t.text == "SURE?") t.text = label;
     }
 
     // --------------------------------------------------------------- scaffolding
@@ -282,7 +306,7 @@ public class FriendsUI : MonoBehaviour
                              new Vector2(-110f, CardHeight * 0.5f - 156f),
                              new Vector2(520f, 46f));
 
-        MakeButton(card.transform, "SEND REQUEST", new Color(0.20f, 0.45f, 0.75f),
+        MakeButton(card.transform, "SEND REQUEST", UiStyle.Info,
                    new Vector2(268f, CardHeight * 0.5f - 156f), new Vector2(220f, 46f),
                    OnSendRequest);
 
@@ -327,7 +351,7 @@ public class FriendsUI : MonoBehaviour
         scroll.scrollSensitivity = 28f;
 
         // Back
-        MakeButton(card.transform, "BACK", new Color(0.85f, 0.68f, 0.05f),
+        MakeButton(card.transform, "BACK", UiStyle.Gold,
                    new Vector2(0f, -CardHeight * 0.5f + 44f), new Vector2(220f, 54f),
                    OnBack);
     }
@@ -372,9 +396,9 @@ public class FriendsUI : MonoBehaviour
         go.transform.SetParent(parent, false);
         Place(go.GetComponent<RectTransform>(), pos, size);
         var img = go.AddComponent<Image>();
-        img.color = colour;
         var btn = go.AddComponent<Button>();
         btn.targetGraphic = img;
+        UiStyle.Apply(btn, img, colour);
         btn.onClick.AddListener(onClick);
         var t = Text(go.transform, label, 20f, TextAlignmentOptions.Center,
                      Color.white, FontStyles.Bold);

@@ -17,11 +17,13 @@ public class TowerSpawner : MonoBehaviour
     const float WallDepth = 3f;
     const float Ahead = 45f, Behind = 35f;
     const float CoinStep = 3.5f, CoinReach = 1.1f;
+    const float ClaimReach = 4f;      // host-side check, allows for network delay
 
     readonly Dictionary<int, GameObject> blocks = new Dictionary<int, GameObject>();   // key: row * 2 + side
     readonly Dictionary<int, GameObject> coins = new Dictionary<int, GameObject>();
     readonly Stack<GameObject> blockPool = new Stack<GameObject>(), coinPool = new Stack<GameObject>();
     readonly HashSet<int> taken = new HashSet<int>();
+    readonly HashSet<int> claimed = new HashSet<int>(); // client: claims already sent
     readonly List<int> scratch = new List<int>();
     MaterialPropertyBlock tint;
     Material coinMat;
@@ -36,8 +38,32 @@ public class TowerSpawner : MonoBehaviour
     {
         live = this;
         tint = new MaterialPropertyBlock();
-        // The partner grabbed a coin first: it is gone here too.
-        Net.On("SS_Coin", v => { if (live != null) live.Take((int)v[0], false); });
+        // Coins are refereed by the host so a client cannot wipe coins for the
+        // other player and contested coins have one winner. Not anti-cheat:
+        // position is owner-authoritative and coins save client-side, so real
+        // protection needs server-side validation (e.g. Cloud Code).
+        //   client touches a coin -> SS_CoinClaim(id) to the host
+        //   host checks the coin is still there and the client's body is near it
+        //   host -> SS_Coin(id, winner) to the client; 1 = the client won it
+        Net.On("SS_CoinClaim", v => { if (live != null && Net.IsServer) live.Referee((int)v[0]); });
+        Net.On("SS_Coin", v =>
+        {
+            if (live == null || Net.IsServer) return; // only the host decides
+            live.Take((int)v[0], v.Length > 1 && v[1] > 0.5);
+        });
+    }
+
+    // Host: a client says it touched coin `id`.
+    void Referee(int id)
+    {
+        if (taken.Contains(id)) return; // already gone: the host's SS_Coin told them
+        var partner = NetworkPlayerSetup.Remote;
+        if (partner == null) return;
+        // Generous reach: the client's position reaches us a little late.
+        Vector3 body = partner.position + Vector3.up * 0.9f;
+        if (((Vector2)(CoinPos(id) - body)).sqrMagnitude > ClaimReach * ClaimReach) return;
+        Take(id, false);
+        Net.Send("SS_Coin", id, 1);
     }
 
     // Stable 0..1 from an index, mixed with the run seed (0 offline).
@@ -70,10 +96,7 @@ public class TowerSpawner : MonoBehaviour
             if (!coins.ContainsKey(i) && !taken.Contains(i)) coins[i] = MakeCoin(i);
         Recycle(coins, coinPool, clo, chi);
 
-        // Whoever touches a coin first owns it. Each machine checks only its
-        // own player. ponytail: no host referee, so two players touching the
-        // same coin inside one network delay both get it; let the host decide
-        // if coins ever need to be exact.
+        // Offline or host: touching a coin takes it. Client: ask the host.
         Vector3 body = player.position + Vector3.up * 0.9f;
         scratch.Clear();
         foreach (var kv in coins)
@@ -81,7 +104,20 @@ public class TowerSpawner : MonoBehaviour
             kv.Value.transform.Rotate(0f, 180f * Time.deltaTime, 0f, Space.World);
             if (((Vector2)(kv.Value.transform.position - body)).sqrMagnitude < CoinReach * CoinReach) scratch.Add(kv.Key);
         }
-        foreach (int id in scratch) Take(id, true);
+        foreach (int id in scratch)
+        {
+            if (Net.Authority) { Take(id, true); Net.Send("SS_Coin", id, 0); }
+            else if (claimed.Add(id)) Net.Send("SS_CoinClaim", id);
+        }
+        // A claim the host turned down (we looked close, it disagreed) can be
+        // tried again once we touch the coin afresh.
+        if (claimed.Count > 0) claimed.RemoveWhere(id => !taken.Contains(id) && !scratch.Contains(id));
+    }
+
+    Vector3 CoinPos(int i)
+    {
+        float half = GameConfig.Current.towerHalfWidth - 1.5f;
+        return new Vector3(ground.x + (Hash(i, 3) * 2f - 1f) * half, ground.y + 6f + i * CoinStep + Hash(i, 4) * 1.5f, 0f);
     }
 
     void Recycle(Dictionary<int, GameObject> map, Stack<GameObject> pool, int lo, int hi)
@@ -96,12 +132,11 @@ public class TowerSpawner : MonoBehaviour
         if (!taken.Add(id)) return;
         if (coins.TryGetValue(id, out var c))
         {
-            if (mine) Popup("+1", c.transform.position, new Color(1f, 0.82f, 0.2f));
+            if (mine) { Popup("+1", c.transform.position, new Color(1f, 0.82f, 0.2f)); Juice.Coin(c.transform.position); }
             c.SetActive(false); coinPool.Push(c); coins.Remove(id);
         }
         if (!mine) return;
         ProfileManager.Profile.coins++; // saved with the rest of the run at game over
-        Net.Send("SS_Coin", id);
     }
 
     GameObject Cube(Vector3 pos, Vector3 size, float shade)
@@ -160,10 +195,7 @@ public class TowerSpawner : MonoBehaviour
             }
             go.GetComponent<Renderer>().sharedMaterial = coinMat;
         }
-        float half = GameConfig.Current.towerHalfWidth - 1.5f;
-        go.transform.SetPositionAndRotation(
-            new Vector3(ground.x + (Hash(i, 3) * 2f - 1f) * half, ground.y + 6f + i * CoinStep + Hash(i, 4) * 1.5f, 0f),
-            Quaternion.Euler(90f, 0f, 0f));
+        go.transform.SetPositionAndRotation(CoinPos(i), Quaternion.Euler(90f, 0f, 0f));
         go.SetActive(true);
         return go;
     }

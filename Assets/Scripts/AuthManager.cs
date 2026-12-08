@@ -39,6 +39,15 @@ public class AuthManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
+    // Same rule as the silent re-login: don't hit the service with no internet,
+    // or the player gets a raw transport error instead of a clear message.
+    bool Online()
+    {
+        if (ConnectivityManager.IsOnline) return true;
+        Status = "No internet connection. Connect and try again.";
+        return false;
+    }
+
     async Task EnsureInit()
     {
         if (UnityServices.State != ServicesInitializationState.Initialized)
@@ -48,6 +57,7 @@ public class AuthManager : MonoBehaviour
     // Create a new account, then the player is signed in automatically.
     public async Task<bool> SignUp(string username, string password)
     {
+        if (!Online()) return false;
         try
         {
             Status = "Creating account...";
@@ -67,6 +77,7 @@ public class AuthManager : MonoBehaviour
     // Log in to an existing account.
     public async Task<bool> SignIn(string username, string password)
     {
+        if (!Online()) return false;
         try
         {
             Status = "Signing in...";

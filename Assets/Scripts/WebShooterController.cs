@@ -316,6 +316,7 @@ public class WebShooterController : MonoBehaviour
         web.joint.damper = cfg.damper;
         web.joint.maxDistance = Mathf.Max(MinRope, Vector3.Distance(Flat(hand.position), web.target) * 0.9f);
         web.joint.minDistance = MinRope;
+        Juice.Latch(web.target);
     }
 
     // Button released (or rope cut): drops the rope, or cancels a shot mid-air.

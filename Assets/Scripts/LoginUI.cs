@@ -154,28 +154,45 @@ public class LoginUI : MonoBehaviour
     void DrawAgree()
     {
         if (agreeText == null) return;
-        agreeText.text = (agreed ? "[ X ]" : "[    ]") + "   I am " + Legal.MinAge +
+        // Fixed-width box so the sentence doesn't shift when it is ticked.
+        agreeText.text = (agreed ? "<mspace=0.6em>[X]</mspace>" : "<mspace=0.6em>[ ]</mspace>") + "   I am " + Legal.MinAge +
                          " or older and agree to the Terms of Use and Privacy Policy";
     }
 
     public async void OnSignUp()
     {
-        if (!Ready()) return;
+        if (busy || !Ready()) return;
         if (!agreed)
         {
             Say("To make an account, tick the box: you must be " + Legal.MinAge +
                 " or older and agree to the Terms and Privacy Policy.");
             return;
         }
+        SetBusy(true);
         bool ok = await AuthManager.Instance.SignUp(usernameInput.text.Trim(), passwordInput.text);
         if (ok) await EnterGame();
+        else SetBusy(false);
     }
 
     public async void OnLogIn()
     {
-        if (!Ready()) return;
+        if (busy || !Ready()) return;
+        SetBusy(true);
         bool ok = await AuthManager.Instance.SignIn(usernameInput.text.Trim(), passwordInput.text);
         if (ok) await EnterGame();
+        else SetBusy(false);
+    }
+
+    // One request at a time: a second tap while the first is in flight used to
+    // fire a second sign-in. The card's buttons and fields grey out meanwhile.
+    bool busy;
+
+    void SetBusy(bool on)
+    {
+        busy = on;
+        if (loginCard == null) return;
+        foreach (var s in loginCard.GetComponentsInChildren<UnityEngine.UI.Selectable>(true))
+            s.interactable = !on;
     }
 
     bool Ready()

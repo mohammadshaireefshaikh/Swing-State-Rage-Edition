@@ -358,7 +358,9 @@ public class GameFlow : MonoBehaviour
         }
         cam.transform.SetPositionAndRotation(toPos, menuCamRot);
         cam.fieldOfView = menuFov;
-        yield return Fade(menuGroup, 1f);
+        // Dip to black: the reload below rebuilds the menu, which used to show
+        // as a second pop right after this fade-in.
+        yield return ScreenFade.OutThenInOnLoad();
 
         // ponytail: reload instead of hand-resetting spawners, score and pools.
         // Same scene, same camera pose, so it is invisible. Replace with a real

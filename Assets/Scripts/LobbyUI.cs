@@ -21,8 +21,8 @@ public class LobbyUI : MonoBehaviour
     TMP_Text addFriendLabel;
     bool readyBuilt;
 
-    static readonly Color ReadyOff = new Color(0.20f, 0.55f, 0.30f);
-    static readonly Color ReadyOn = new Color(0.85f, 0.55f, 0.05f);
+    static readonly Color ReadyOff = UiStyle.Go;
+    static readonly Color ReadyOn = UiStyle.Gold;
 
     void OnEnable()
     {
@@ -139,7 +139,7 @@ public class LobbyUI : MonoBehaviour
 
         bool me = ReadyUpController.LocalReady;
         if (readyButtonLabel != null) readyButtonLabel.text = me ? "NOT READY" : "READY";
-        if (readyButtonBg != null) readyButtonBg.color = me ? ReadyOn : ReadyOff;
+        if (readyButtonBg != null) readyButtonBg.color = UiStyle.Base(me ? ReadyOn : ReadyOff);
 
         if (readyStateText != null)
         {
@@ -189,7 +189,7 @@ public class LobbyUI : MonoBehaviour
         // changing the card height or the scene layout means recomputing all of them.
         addFriendButton = MakeButton(host, "AddFriendButton", "+  ADD FRIEND",
                                      new Vector2(0f, -124f), new Vector2(240f, 44f),
-                                     new Color(0.20f, 0.45f, 0.75f), 19f,
+                                     UiStyle.Info, 19f,
                                      SendFriendRequestToPartner, out addFriendLabel);
         addFriendButton.gameObject.SetActive(false);
 
@@ -219,9 +219,9 @@ public class LobbyUI : MonoBehaviour
         rt.sizeDelta = size;
 
         var bg = go.AddComponent<Image>();
-        bg.color = colour;
         var btn = go.AddComponent<Button>();
         btn.targetGraphic = bg;
+        UiStyle.Apply(btn, bg, colour);
         btn.onClick.AddListener(onClick);
 
         labelText = MakeText(go.transform, "Label", fontSize, Vector2.zero, size, Color.white);

@@ -238,7 +238,12 @@ public class SettingsManager : MonoBehaviour
             pendingSave = null;
             ProfileManager.Save();
         }
-        if (CloudSaveManager.Instance != null) await CloudSaveManager.Instance.Push();
+        if (CloudSaveManager.Instance != null)
+        {
+            if (!await CloudSaveManager.Instance.Push())
+                Debug.LogWarning("Logout: last cloud upload failed; unsynced progress on this device is discarded.");
+            CloudSaveManager.Instance.ForgetUnsynced(); // local profile is wiped below
+        }
 
         // A live lobby must not survive into the login screen — NetworkManager
         // is DontDestroyOnLoad, so without this the next player inherits it.

@@ -23,6 +23,8 @@ public class MainMenuUI : MonoBehaviour
     int shownCoins = -1, shownLevel = -1;
     GameObject leaveButton, invitePopup;
     string shownStatus = "";
+    float unsyncedSince = -1f;
+    bool syncWarned;
 
     // Co-op lobby: once a friend is in, both land on the home screen and the
     // START button becomes the READY toggle (with the countdown on it).
@@ -49,6 +51,19 @@ public class MainMenuUI : MonoBehaviour
         {
             shownStatus = sm.Status;
             if (!string.IsNullOrEmpty(shownStatus) && homePanel != null && homePanel.activeSelf) ShowToast(shownStatus, 3f);
+        }
+
+        // Progress that has not reached the cloud for a while: say so once, so
+        // a player switching devices knows why their coins aren't there yet.
+        var cs = CloudSaveManager.Instance;
+        bool unsynced = cs != null && cs.HasUnsyncedChanges;
+        if (!unsynced) { unsyncedSince = -1f; syncWarned = false; }
+        else if (unsyncedSince < 0f) unsyncedSince = Time.unscaledTime;
+        else if (!syncWarned && Time.unscaledTime - unsyncedSince > 20f
+                 && homePanel != null && homePanel.activeSelf && !(GameFlow.Instance != null && GameFlow.Instance.Playing))
+        {
+            syncWarned = true;
+            ShowToast("Progress saved on this device. It will sync to your account when the connection is back.", 6f);
         }
 
         // A friend's invite: pop-up with ACCEPT and DECLINE.
@@ -80,7 +95,7 @@ public class MainMenuUI : MonoBehaviour
             if (sb != null)
             {
                 var btn = LobbyUI.MakeButton(homePanel.transform, "LeaveLobbyButton", "LEAVE LOBBY",
-                    Vector2.zero, new Vector2(320f, 40f), new Color(0.55f, 0.16f, 0.16f), 18f,
+                    Vector2.zero, new Vector2(320f, 40f), UiStyle.Danger, 18f,
                     () => { if (CoopRunGuard.Instance != null) CoopRunGuard.Instance.LeaveRun(); }, out _);
                 var rt = (RectTransform)btn.transform; var src = (RectTransform)sb;
                 rt.anchorMin = src.anchorMin; rt.anchorMax = src.anchorMax; rt.pivot = src.pivot;
@@ -94,7 +109,7 @@ public class MainMenuUI : MonoBehaviour
             if (mp != null)
             {
                 var btn = LobbyUI.MakeButton(homePanel.transform, "RandomMatchButton", "RANDOM MATCH",
-                    Vector2.zero, new Vector2(330f, 52f), new Color(0.20f, 0.55f, 0.30f), 15f,
+                    Vector2.zero, new Vector2(330f, 52f), UiStyle.Go, 15f,
                     () => { if (SessionManager.Instance != null) SessionManager.Instance.QuickMatch(); }, out _);
                 var rt = (RectTransform)btn.transform;
                 rt.anchorMin = mp.anchorMin; rt.anchorMax = mp.anchorMax; rt.pivot = mp.pivot;
@@ -107,12 +122,16 @@ public class MainMenuUI : MonoBehaviour
             if (ws != null)
             {
                 var btn = LobbyUI.MakeButton(homePanel.transform, "PaintButton", "PAINT",
-                    Vector2.zero, ws.sizeDelta, new Color(0.55f, 0.30f, 0.70f), 15f, OpenPaint, out _);
+                    Vector2.zero, ws.sizeDelta, UiStyle.Fun, 15f, OpenPaint, out _);
                 var rt = (RectTransform)btn.transform;
                 rt.anchorMin = ws.anchorMin; rt.anchorMax = ws.anchorMax; rt.pivot = ws.pivot;
                 rt.anchoredPosition = ws.anchoredPosition + new Vector2(0f, ws.sizeDelta.y + 12f);
             }
         }
+        // Scene-authored buttons (START, MULTIPLAYER, SETTINGS...) get the same
+        // hover / press / focus states and shadow as the code-built ones.
+        foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (c.isRootCanvas) UiStyle.ApplyAll(c);
         // Came back from a run by pressing RETRY: ready up straight away.
         if (ReadyUpController.ReadyOnReturn)
         {
@@ -219,14 +238,14 @@ public class MainMenuUI : MonoBehaviour
         text.text = "<b>" + (string.IsNullOrEmpty(invite.from) ? "A friend" : invite.from) + "</b>\ninvited you to play";
 
         LobbyUI.MakeButton(invitePopup.transform, "Accept", "ACCEPT", new Vector2(-125f, -55f), new Vector2(220f, 60f),
-            new Color(0.20f, 0.55f, 0.30f), 24f, () =>
+            UiStyle.Go, 24f, () =>
             {
                 CloseInvite();
                 ShowHome();
                 if (SessionManager.Instance != null) SessionManager.Instance.JoinByCode(invite.code);
             }, out _);
         LobbyUI.MakeButton(invitePopup.transform, "Decline", "DECLINE", new Vector2(125f, -55f), new Vector2(220f, 60f),
-            new Color(0.25f, 0.27f, 0.33f), 24f, CloseInvite, out _);
+            UiStyle.Neutral, 24f, CloseInvite, out _);
     }
 
     void CloseInvite()
