@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD // dev tool: never ships to players
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -192,3 +193,5 @@ public class DebugOverlay : MonoBehaviour
         overlay.SetActive(false); // hidden until F3
     }
 }
+
+#endif

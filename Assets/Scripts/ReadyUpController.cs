@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -91,7 +90,6 @@ public class ReadyUpController : MonoBehaviour
         nm.OnClientStopped -= OnNetStopped;
         nm.OnClientConnectedCallback -= OnClientConnected;
         nm.OnClientDisconnectCallback -= OnClientDisconnected;
-        Unregister();
     }
 
     void OnNetStarted() { Register(); }
@@ -123,7 +121,6 @@ public class ReadyUpController : MonoBehaviour
         CountdownActive = CountdownIsGrace = false;
         CountdownRemaining = 0f;
         launched = false;
-        Unregister();
     }
 
     void CancelCountdown()
@@ -134,34 +131,31 @@ public class ReadyUpController : MonoBehaviour
     }
 
     // -------------------------------------------------------- message plumbing
+    // Two-player session, so Net.Send's "the other machine" is all we need.
+
+    static double B(bool b) => b ? 1 : 0;
+
+    static ulong Partner()
+    {
+        var nm = NetworkManager.Singleton;
+        foreach (ulong id in nm.ConnectedClientsIds) if (id != nm.LocalClientId) return id;
+        return nm.LocalClientId;
+    }
 
     void Register()
     {
         if (registered) return;
-        var nm = NetworkManager.Singleton;
-        if (nm == null || nm.CustomMessagingManager == null) return;
-
-        var cmm = nm.CustomMessagingManager;
-        if (nm.IsServer) cmm.RegisterNamedMessageHandler(ReadyMsg, OnReadyReceived);
-        // The host is also a client and must render the same state, so both
-        // roles subscribe to the broadcast.
-        cmm.RegisterNamedMessageHandler(StateMsg, OnStateReceived);
-        cmm.RegisterNamedMessageHandler(StartMsg, OnStartReceived);
         registered = true;
-    }
-
-    void Unregister()
-    {
-        if (!registered) return;
-        var nm = NetworkManager.Singleton;
-        var cmm = nm != null ? nm.CustomMessagingManager : null;
-        if (cmm != null)
+        Net.On(ReadyMsg, v => { if (Net.IsServer && v.Length > 0) serverReady[Partner()] = v[0] > 0.5; });
+        Net.On(StartMsg, _ => { if (GameFlow.Instance != null) GameFlow.Instance.StartCoopRun(); });
+        Net.On(StateMsg, v =>
         {
-            cmm.UnregisterNamedMessageHandler(ReadyMsg);
-            cmm.UnregisterNamedMessageHandler(StateMsg);
-            cmm.UnregisterNamedMessageHandler(StartMsg);
-        }
-        registered = false;
+            if (Net.IsServer || v.Length < 6) return;
+            // The server is authoritative on everyone's readiness, including
+            // ours: this corrects a dropped or reordered ready message.
+            LocalReady = v[0] > 0.5; PartnerReady = v[1] > 0.5; PartnerPresent = v[2] > 0.5;
+            CountdownActive = v[3] > 0.5; CountdownIsGrace = v[4] > 0.5; CountdownRemaining = (float)v[5];
+        });
     }
 
     // Called by the lobby UI's READY toggle.
@@ -178,42 +172,7 @@ public class ReadyUpController : MonoBehaviour
             return; // the server applies it directly; no message needed
         }
 
-        using (var writer = new FastBufferWriter(sizeof(bool), Allocator.Temp))
-        {
-            writer.WriteValueSafe(ready);
-            nm.CustomMessagingManager.SendNamedMessage(
-                ReadyMsg, NetworkManager.ServerClientId, writer, NetworkDelivery.Reliable);
-        }
-    }
-
-    void OnReadyReceived(ulong senderId, FastBufferReader reader)
-    {
-        reader.ReadValueSafe(out bool ready);
-        serverReady[senderId] = ready;
-    }
-
-    void OnStartReceived(ulong senderId, FastBufferReader reader)
-    {
-        if (GameFlow.Instance != null) GameFlow.Instance.StartCoopRun();
-    }
-
-    void OnStateReceived(ulong senderId, FastBufferReader reader)
-    {
-        reader.ReadValueSafe(out bool localReady);
-        reader.ReadValueSafe(out bool partnerReady);
-        reader.ReadValueSafe(out bool partnerPresent);
-        reader.ReadValueSafe(out bool countdownActive);
-        reader.ReadValueSafe(out bool isGrace);
-        reader.ReadValueSafe(out float remaining);
-
-        // The server is authoritative on everyone's readiness, including ours —
-        // this corrects a dropped or reordered ready message.
-        LocalReady = localReady;
-        PartnerReady = partnerReady;
-        PartnerPresent = partnerPresent;
-        CountdownActive = countdownActive;
-        CountdownIsGrace = isGrace;
-        CountdownRemaining = remaining;
+        Net.Send(ReadyMsg, B(ready));
     }
 
     // ------------------------------------------------------------ server logic
@@ -308,31 +267,12 @@ public class ReadyUpController : MonoBehaviour
     void Broadcast()
     {
         var nm = NetworkManager.Singleton;
-        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
-
-        foreach (ulong id in nm.ConnectedClientsIds)
-        {
-            bool theirReady = serverReady.TryGetValue(id, out bool r) && r;
-
-            // "partner ready" is per-recipient: it means everyone except them.
-            bool othersReady = false;
-            foreach (ulong other in nm.ConnectedClientsIds)
-            {
-                if (other == id) continue;
-                if (serverReady.TryGetValue(other, out bool orv) && orv) { othersReady = true; break; }
-            }
-
-            using (var writer = new FastBufferWriter(sizeof(bool) * 5 + sizeof(float), Allocator.Temp))
-            {
-                writer.WriteValueSafe(theirReady);
-                writer.WriteValueSafe(othersReady);
-                writer.WriteValueSafe(PartnerPresent);
-                writer.WriteValueSafe(CountdownActive);
-                writer.WriteValueSafe(CountdownIsGrace);
-                writer.WriteValueSafe(CountdownRemaining);
-                nm.CustomMessagingManager.SendNamedMessage(StateMsg, id, writer, NetworkDelivery.Reliable);
-            }
-        }
+        if (nm == null || !nm.IsServer) return;
+        bool mine = serverReady.TryGetValue(nm.LocalClientId, out bool a) && a;
+        bool theirs = serverReady.TryGetValue(Partner(), out bool b) && b;
+        LocalReady = mine; PartnerReady = theirs; // host renders its own view directly
+        // Sent from the partner's point of view.
+        Net.Send(StateMsg, B(theirs), B(mine), B(PartnerPresent), B(CountdownActive), B(CountdownIsGrace), CountdownRemaining);
     }
 
     void Launch()
@@ -349,15 +289,7 @@ public class ReadyUpController : MonoBehaviour
             var spawner = GetComponent<PlayerSpawner>();
             if (spawner == null) spawner = FindFirstObjectByType<PlayerSpawner>();
             spawner.SpawnAll();
-            foreach (ulong id in nm.ConnectedClientsIds)
-            {
-                if (id == nm.LocalClientId) continue;
-                using (var writer = new FastBufferWriter(sizeof(bool), Allocator.Temp))
-                {
-                    writer.WriteValueSafe(true);
-                    nm.CustomMessagingManager.SendNamedMessage(StartMsg, id, writer, NetworkDelivery.Reliable);
-                }
-            }
+            Net.Send(StartMsg);
             GameFlow.Instance.StartCoopRun();
             return;
         }

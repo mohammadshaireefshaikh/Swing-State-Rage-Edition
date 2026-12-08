@@ -78,7 +78,7 @@ public class PressScale : MonoBehaviour, IPointerDownHandler, IPointerUpHandler,
     const float Pressed = 0.96f, Seconds = 0.08f;
     Coroutine anim;
 
-    public void OnPointerDown(PointerEventData e) { To(Pressed); }
+    public void OnPointerDown(PointerEventData e) { To(Pressed); var s = GetComponent<Selectable>(); if (s == null || s.IsInteractable()) Juice.Sfx("click", 1f, 0.5f); }
     public void OnPointerUp(PointerEventData e) { To(1f); }
     public void OnPointerExit(PointerEventData e) { To(1f); }
 

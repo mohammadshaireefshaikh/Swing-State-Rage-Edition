@@ -1,4 +1,5 @@
 using System.Collections;
+using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -17,6 +18,19 @@ public class Juice : MonoBehaviour
     float lastCoin = -10f;
     int combo;
     float baseFov = -1f;
+    AudioSource audio;
+
+    // Short one-shots from Resources/Sfx (Kenney CC0). Master volume is
+    // AudioListener.volume, set by SettingsManager.
+    public static void Sfx(string name, float pitch = 1f, float vol = 0.8f)
+    {
+        if (inst == null) return;
+        var clip = Resources.Load<AudioClip>("Sfx/" + name);
+        if (clip == null) return;
+        if (inst.audio == null) { inst.audio = inst.gameObject.AddComponent<AudioSource>(); inst.audio.playOnAwake = false; }
+        inst.audio.pitch = pitch * Random.Range(0.96f, 1.04f); // avoids machine-gun repetition
+        inst.audio.PlayOneShot(clip, vol);
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -40,6 +54,8 @@ public class Juice : MonoBehaviour
         int combo = Time.unscaledTime - inst.lastCoin < 1.5f ? inst.combo + 1 : 1;
         inst.combo = combo;
         inst.lastCoin = Time.unscaledTime;
+        Sfx(combo % 2 == 0 ? "coin2" : "coin", 1f + Mathf.Min(combo - 1, 8) * 0.06f, 0.6f); // pitch climbs with the chain
+        if (combo >= 3 && combo % 3 == 0) Sfx("combo", 1f, 0.5f);
         if (combo >= 3)
             TowerSpawner.Popup("x" + combo + " COMBO!", pos + Vector3.up * 0.8f, new Color(1f, 0.45f, 0.75f));
     }
@@ -49,12 +65,14 @@ public class Juice : MonoBehaviour
         if (inst == null) return;
         inst.Burst(pos, new Color(0.85f, 0.95f, 1f), 6, 3f);
         CameraFollow.Shake(0.04f);
+        Sfx("latch", 1f, 0.35f);
     }
 
     public static void Death()
     {
         if (inst == null) return;
         CameraFollow.Shake(0.5f);
+        Sfx("death", 0.9f, 0.9f);
         if (!Calm) inst.StartCoroutine(inst.HitStop(0.12f));
     }
 
@@ -146,9 +164,27 @@ public class Juice : MonoBehaviour
             p.Add<Tonemapping>(true).mode.Override(TonemappingMode.ACES);
     }
 
+    // Fredoka (OFL) on every TMP text, code-built ones included.
+    // ponytail: 1 s scan of live texts; a font hook in each builder is the upgrade if menus grow.
+    TMP_FontAsset fredoka;
+    float nextFontScan;
+    void SwapFonts()
+    {
+        if (fredoka == null)
+        {
+            var f = Resources.Load<Font>("Fonts/Fredoka");
+            if (f == null) { nextFontScan = float.MaxValue; return; }
+            fredoka = TMP_FontAsset.CreateFontAsset(f);
+        }
+        foreach (var txt in FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (txt.font != fredoka) txt.font = fredoka;
+    }
+
     // Speed FOV kick while swinging fast: sells velocity.
     void LateUpdate()
     {
+        if (Time.unscaledTime >= nextFontScan) { nextFontScan = Time.unscaledTime + 1f; SwapFonts(); }
+
         var cam = Camera.main;
         var follow = cam != null ? cam.GetComponent<CameraFollow>() : null;
         if (follow == null || !follow.enabled || follow.target == null) { baseFov = -1f; return; }
