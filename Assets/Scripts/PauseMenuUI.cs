@@ -16,12 +16,14 @@ public class PauseMenuUI : MonoBehaviour
     public void OpenConfirm()
     {
         confirmPanel.SetActive(true);
+        Juice.Sfx("open", 1f, 0.5f);
         if (!Networked) Time.timeScale = 0f;
     }
 
     public void Resume()
     {
         confirmPanel.SetActive(false);
+        Juice.Sfx("close", 1f, 0.5f);
         Time.timeScale = 1f;
     }
 

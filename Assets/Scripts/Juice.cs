@@ -74,6 +74,7 @@ public class Juice : MonoBehaviour
         var cam = Camera.main;
         if (cam != null) Fx(JuiceAssets.Get()?.deathFx, cam.transform.position + cam.transform.forward * 6f);
         CameraFollow.Shake(0.5f);
+        Music.Died();
         Sfx("death", 0.9f, 0.9f);
         if (!Calm) inst.StartCoroutine(inst.HitStop(0.12f));
     }
@@ -95,7 +96,7 @@ public class Juice : MonoBehaviour
         var clip = JuiceAssets.Get()?.ambientLoop;
         if (clip == null || (ambient != null && ambient.isPlaying)) return;
         if (ambient == null) ambient = gameObject.AddComponent<AudioSource>();
-        ambient.clip = clip; ambient.loop = true; ambient.volume = 0.25f; ambient.Play();
+        ambient.clip = clip; ambient.loop = true; ambient.volume = 0.12f; ambient.Play();
     }
 
     IEnumerator HitStop(float seconds)

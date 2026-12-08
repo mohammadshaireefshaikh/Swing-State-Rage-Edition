@@ -25,6 +25,16 @@ static class JuiceAssetsBuilder
         if (a.deathFx == null) a.deathFx = Load<GameObject>(Fx + "Texts/CFXR _POW_.prefab");
         if (a.ambientLoop == null) a.ambientLoop = Load<AudioClip>("Assets/Vefects/Wind VFX HDRP/SFX/SFX_Vefects_Wind_VFX_Wind_Environmental_Loop_01.wav");
 
+        const string M = "Assets/Sounds/Background/";
+        if (a.signup == null) a.signup = Load<AudioClip>(M + "signup.wav");
+        if (a.menu == null) a.menu = Load<AudioClip>(M + "Loop-Menu.wav");
+        if (a.runIntro0 == null) a.runIntro0 = Load<AudioClip>(M + "Loading_and_start_0.mp3");
+        if (a.runIntro1 == null) a.runIntro1 = Load<AudioClip>(M + "Loading_and_start_1.mp3");
+        if (a.runEasy == null) a.runEasy = Load<AudioClip>(M + "game_start_easy.mp3");
+        if (a.runMedium == null) a.runMedium = Load<AudioClip>(M + "game_start_medium.mp3");
+        if (a.runHard == null) a.runHard = Load<AudioClip>(M + "when_it_gets_difficult.mp3");
+        if (a.beforeDeath == null) a.beforeDeath = Load<AudioClip>(M + "Before_death.mp3");
+
         if (created) AssetDatabase.CreateAsset(a, AssetPath);
         else EditorUtility.SetDirty(a);
         AssetDatabase.SaveAssets();

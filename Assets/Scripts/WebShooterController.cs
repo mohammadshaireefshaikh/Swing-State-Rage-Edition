@@ -294,6 +294,7 @@ public class WebShooterController : MonoBehaviour
         if (web.joint != null || web.flying) return;
         if (!FindAnchor(hand, out Vector3 anchor)) return;
         web.flying = true;
+        Juice.Sfx("shoot", 1.1f, 0.3f);
         web.target = anchor;
         web.reach = 0f;
         web.slack = 1f;

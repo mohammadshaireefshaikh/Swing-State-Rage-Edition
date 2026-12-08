@@ -190,6 +190,7 @@ public class MainMenuUI : MonoBehaviour
     // Transient banner, built on demand so it needs no scene wiring.
     public void ShowToast(string message, float seconds = 4.5f)
     {
+        Juice.Sfx("toast", 1f, 0.4f);
         var canvas = GetComponentInParent<Canvas>();
         if (canvas == null) canvas = GetComponentInChildren<Canvas>();
         if (canvas == null) { Debug.Log("Toast: " + message); return; }

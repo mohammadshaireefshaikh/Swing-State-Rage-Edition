@@ -105,12 +105,16 @@ public class BrickSpawner : MonoBehaviour
 
             // Our own web and body: judged here, on the machine that owns them.
             if (web != null && web.enabled && web.CutWebs(box))
+            {
                 Gore.Splash(new Vector3(b.x, y, 0f), 6, new Color(0.9f, 0.9f, 0.95f)); // web strands, not blood
+                Juice.Sfx("webcut", 1f, 0.5f);
+            }
             if (!b.hitBody && web != null && web.enabled && box.Intersects(bodyBox))
             {
                 b.hitBody = true;
                 Gore.Splash(body, 26, Gore.Blood);
                 CameraFollow.Shake(0.25f);
+                Juice.Sfx("hit", 1f, 0.8f);
                 web.DropWebs();
                 var rb = player.GetComponent<Rigidbody>();
                 if (rb != null && !rb.isKinematic) rb.AddForce(Vector3.down * 4f, ForceMode.VelocityChange);
@@ -149,6 +153,7 @@ public class BrickSpawner : MonoBehaviour
         PlayerTether.Cut = true;
         Gore.Splash(at, 90, Gore.Blood);
         CameraFollow.Shake(0.6f);
+        Juice.Sfx("ropecut", 0.9f, 0.9f);
         if (player != null)
         {
             var rules = player.GetComponent<DemoGameManager>();

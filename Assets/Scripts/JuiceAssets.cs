@@ -8,6 +8,8 @@ public class JuiceAssets : ScriptableObject
 {
     public GameObject coinFx, comboFx, latchFx, deathFx;
     public AudioClip ambientLoop;
+    [Header("Music (see Music.cs)")]
+    public AudioClip signup, menu, runIntro0, runIntro1, runEasy, runMedium, runHard, beforeDeath;
 
     static JuiceAssets cached;
     static bool looked;

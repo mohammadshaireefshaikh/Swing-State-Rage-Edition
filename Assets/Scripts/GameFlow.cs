@@ -177,6 +177,7 @@ public class GameFlow : MonoBehaviour
     {
         if (Playing) return;
         Playing = true;
+        Juice.Sfx("start", 1f, 0.6f);
         Begin();
         Unlock(); // solo: free to swing while the camera is still pulling back
         HideMenu();
@@ -193,6 +194,7 @@ public class GameFlow : MonoBehaviour
     {
         if (Playing) return;
         Playing = true;
+        Juice.Sfx("start", 1f, 0.6f);
         CoopRunGuard.BeginRun();
         HideMenu();
         StartCoroutine(CoopIntro());

@@ -62,9 +62,11 @@ public class ChestReward : MonoBehaviour
         yield return Count(scoreText, "SCORE  ", score, 0.6f);
         yield return Wait(0.15f);
 
-        // 1. Wobble faster and faster, then squash down.
+        // 1. Wobble faster and faster, then squash down. Rattles speed up with it.
+        float nextRattle = 0f;
         for (float t = 0f; t < 0.9f && !skip; t += Time.unscaledDeltaTime)
         {
+            if (t >= nextRattle) { Juice.Sfx("rattle", 0.9f + t * 0.5f, 0.55f); nextRattle = t + Mathf.Lerp(0.16f, 0.05f, t / 0.9f); }
             float k = t / 0.9f;
             chest.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * Mathf.Lerp(10f, 55f, k)) * Mathf.Lerp(3f, 9f, k));
             float squash = Mathf.InverseLerp(0.75f, 1f, k);
@@ -85,6 +87,8 @@ public class ChestReward : MonoBehaviour
         // 3. Slam: the lid flies open, the picture holds for 4 frames, then shakes.
         // 4. The light comes on with the slam and keeps turning (see Update).
         Open();
+        Juice.Sfx("slam", 1f, 0.9f);
+        Juice.Sfx("reveal", 1f, 0.6f);
         for (int i = 0; i < 4 && !skip; i++) yield return null;
         CameraFollow.Shake(0.35f);
         Vector2 home = card.anchoredPosition;
@@ -117,6 +121,7 @@ public class ChestReward : MonoBehaviour
             yield return null;
         }
         card.anchoredPosition = home;
+        if (!skip) Juice.Sfx("pop", 1.2f, 0.4f);
         ring.gameObject.SetActive(false);
         foreach (var s in stars) Destroy(s.gameObject);
 
@@ -167,7 +172,9 @@ public class ChestReward : MonoBehaviour
     {
         for (float t = 0f; t < seconds && !skip; t += Time.unscaledDeltaTime)
         {
-            text.text = prefix + Mathf.RoundToInt(to * Mathf.SmoothStep(0f, 1f, t / seconds));
+            string next = prefix + Mathf.RoundToInt(to * Mathf.SmoothStep(0f, 1f, t / seconds));
+            if (next != text.text && Time.frameCount % 3 == 0) Juice.Sfx("tick", 1.1f, 0.25f);
+            text.text = next;
             yield return null;
         }
         text.text = prefix + to;
