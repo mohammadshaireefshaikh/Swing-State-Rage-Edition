@@ -55,6 +55,11 @@ public class CoopRunGuard : MonoBehaviour
         SceneManager.sceneLoaded += OnSceneLoaded;
         Hook(true);
         Net.Hook();
+        // Version check: NGO hashes ProtocolVersion into its handshake and drops
+        // any client whose hash differs, so builds with a different
+        // Application.version can't join each other and desync.
+        var nm = NetworkManager.Singleton;
+        if (nm != null) nm.NetworkConfig.ProtocolVersion = VersionId();
     }
 
     void OnDisable()
@@ -117,7 +122,14 @@ public class CoopRunGuard : MonoBehaviour
         if (!InNetworkedRun)
         {
             // In the lobby. If the host went away, our session is dead too.
-            if (itWasMe && !nm.IsServer) DropSession();
+            if (itWasMe && !nm.IsServer)
+            {
+                DropSession();
+                // After DropSession: LeaveLobby's async "Left lobby." lands first only if it
+                // finishes this frame; the version hint is the more useful message.
+                if (SessionManager.Instance != null)
+                    SessionManager.Instance.SetStatus("Lost the host. If this keeps happening, you and your friend may be on different game versions (" + Application.version + ").");
+            }
             return;
         }
 
@@ -129,6 +141,15 @@ public class CoopRunGuard : MonoBehaviour
         }
 
         GoOffline("HOST LEFT");
+    }
+
+    // FNV-1a of the version string. string.GetHashCode differs between Mono and
+    // IL2CPP (desktop vs WebGL), so it can't be used here.
+    static ushort VersionId()
+    {
+        uint h = 2166136261;
+        foreach (char c in Application.version) h = (h ^ c) * 16777619;
+        return (ushort)(h ^ (h >> 16));
     }
 
     void OnTransportFailure()

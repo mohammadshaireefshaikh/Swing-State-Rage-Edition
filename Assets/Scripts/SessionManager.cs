@@ -21,6 +21,7 @@ public class SessionManager : MonoBehaviour
     bool gameStarted;
 
     public string Status { get; private set; } = "";
+    public void SetStatus(string s) => Status = s;
     public string JoinCode => session != null ? session.Code : null;
     public int PlayerCount => session != null ? session.Players.Count : 0;
     public bool InLobby => session != null;
