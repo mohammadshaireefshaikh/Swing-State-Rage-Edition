@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 000af6f3d7bc5874db71500588aadab5, type: 3}
+  m_Name: JuiceAssets
+  m_EditorClassIdentifier: Assembly-CSharp::JuiceAssets
+  coinFx: {fileID: 5880797563127281583, guid: 265d3a5ba69981a4698ceabcedf368b0, type: 3}
+  comboFx: {fileID: 1978689737715041617, guid: afa54037ffe627545886e2741abb365d, type: 3}
+  latchFx: {fileID: 1429954232896169633, guid: 83036083a4ebcd34f98131bd3cf6f4d2, type: 3}
+  deathFx: {fileID: 119183615461286708, guid: 141e1779869c79845bd243610f187f47, type: 3}
+  ambientLoop: {fileID: 8300000, guid: 1c27f3017b620224588fc52e67eaecbf, type: 3}
+  signup: {fileID: 8300000, guid: 22dfdc8bd2dacab488dc98494d485eb4, type: 3}
+  menu: {fileID: 8300000, guid: aecde6b6a900fe74195491bdf3e09e12, type: 3}
+  runIntro0: {fileID: 8300000, guid: 49f534e4ebf49944f96e2276bf12c9a0, type: 3}
+  runIntro1: {fileID: 8300000, guid: d0f3a0a48d701de47a9b53977e7f5709, type: 3}
+  runEasy: {fileID: 8300000, guid: 174107c94ce4715439f6da8453bc800c, type: 3}
+  runMedium: {fileID: 8300000, guid: 4aacd0b300936564eb492bb6f9b97896, type: 3}
+  runHard: {fileID: 8300000, guid: 377e9d7de60ed194785c1c1c7f9a7ee5, type: 3}
+  beforeDeath: {fileID: 8300000, guid: bf01decdc5668bc49bd6bbf40286dcf4, type: 3}
