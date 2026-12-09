@@ -125,8 +125,6 @@ public class CoopRunGuard : MonoBehaviour
             if (itWasMe && !nm.IsServer)
             {
                 DropSession();
-                // After DropSession: LeaveLobby's async "Left lobby." lands first only if it
-                // finishes this frame; the version hint is the more useful message.
                 if (SessionManager.Instance != null)
                     SessionManager.Instance.SetStatus("Lost the host. If this keeps happening, you and your friend may be on different game versions (" + Application.version + ").");
             }

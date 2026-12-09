@@ -158,8 +158,9 @@ public class SessionManager : MonoBehaviour
     public async void LeaveLobby()
     {
         if (session == null) return;
+        string before = Status;
         await Leave();
-        Status = "Left lobby.";
+        if (Status == before) Status = "Left lobby."; // keep a reason set meanwhile
     }
 
     // The one way out of a session. Leaving it is what stops the network:
