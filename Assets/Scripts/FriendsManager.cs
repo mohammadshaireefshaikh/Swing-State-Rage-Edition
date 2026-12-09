@@ -52,6 +52,8 @@ public class FriendsManager : MonoBehaviour
     public string MyName { get; private set; } = "";
 
     bool initialising;
+    // Failed inits retried every frame hit 429 rate limits. Back off: 5s, 10s... 5 min.
+    float nextTry, retryDelay = 5f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -73,7 +75,7 @@ public class FriendsManager : MonoBehaviour
         // Initialise as soon as an account is available, and re-initialise after
         // a logout/login swap so the lists belong to the right player.
         bool signedIn = AuthManager.Instance != null && AuthManager.Instance.IsSignedIn;
-        if (signedIn && !Ready && !initialising) _ = Init();
+        if (signedIn && !Ready && !initialising && Time.unscaledTime >= nextTry) _ = Init();
         if (!signedIn && Ready) Teardown();
     }
 
@@ -103,6 +105,7 @@ public class FriendsManager : MonoBehaviour
             await FriendsService.Instance.SetPresenceAvailabilityAsync(Availability.Online);
 
             Ready = true;
+            retryDelay = 5f;
             Status = "";
             Changed?.Invoke();
         }
@@ -112,7 +115,9 @@ public class FriendsManager : MonoBehaviour
             // the dashboard. Say so rather than leaving a bare SDK message.
             Status = "Friends unavailable: " + Short(e.Message) +
                      " (is Friends enabled on the Unity dashboard?)";
-            Debug.LogWarning("FriendsManager init failed: " + e);
+            Debug.LogWarning("FriendsManager init failed (retry in " + retryDelay + "s): " + e.Message);
+            nextTry = Time.unscaledTime + retryDelay;
+            retryDelay = Mathf.Min(retryDelay * 2f, 300f);
         }
         finally { initialising = false; }
     }

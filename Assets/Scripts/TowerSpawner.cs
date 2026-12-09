@@ -139,49 +139,103 @@ public class TowerSpawner : MonoBehaviour
         ProfileManager.Profile.coins++; // saved with the rest of the run at game over
     }
 
-    GameObject Cube(Vector3 pos, Vector3 size, float shade)
+    static GameObject coinArt;
+    static bool hasCityArt;
+    static void LoadArt()
     {
-        var go = blockPool.Count > 0 ? blockPool.Pop() : GameObject.CreatePrimitive(PrimitiveType.Cube);
+        if (coinArt != null || hasCityArt) return;
+        coinArt = Resources.Load<GameObject>("Art/Pickup_Coin");
+        hasCityArt = Resources.Load<GameObject>("Art/Bld_Ground_1") != null;
+    }
+
+    // Scales `go` so its mesh fills `size`, whatever the art's own size.
+    public static void Fit(GameObject go, Vector3 size)
+    {
+        var b = go.GetComponent<MeshFilter>().sharedMesh.bounds.size;
+        go.transform.localScale = new Vector3(size.x / b.x, size.y / b.y, size.z / b.z);
+    }
+
+    // Each wall is a stack of city buildings: a ground floor at row 0, then a
+    // run of floors in one colour, then the next building. Visual only, but
+    // picked from the hash so both co-op machines see the same city.
+    string WallPiece(int row, int side)
+    {
+        int building = Mathf.FloorToInt(row / 6f);
+        int colour = 1 + (int)(Hash(building * 2 + side, 5) * 4f);
+        if (row == 0) return $"Bld_Ground_{colour}";
+        return $"Bld_Floor_{colour}{"abc"[(int)(Hash(row * 2 + side, 6) * 3f)]}";
+    }
+
+    // A pooled block takes on any piece: swap its mesh, materials and box.
+    static void Wear(GameObject go, GameObject art)
+    {
+        var mesh = art.GetComponent<MeshFilter>().sharedMesh;
+        go.GetComponent<MeshFilter>().sharedMesh = mesh;
+        go.GetComponent<Renderer>().sharedMaterials = art.GetComponent<Renderer>().sharedMaterials;
+        go.GetComponent<Renderer>().SetPropertyBlock(null);
+        var box = go.GetComponent<BoxCollider>();
+        box.center = mesh.bounds.center; box.size = mesh.bounds.size;
+    }
+
+    GameObject Cube(Vector3 pos, Vector3 size, Color colour, string piece = null)
+    {
+        LoadArt();
+        var art = piece != null && hasCityArt ? Resources.Load<GameObject>("Art/" + piece) : null;
+        var go = blockPool.Count > 0 ? blockPool.Pop() : CityBackdrop.Prim(PrimitiveType.Cube);
         go.name = "TowerBlock";
         go.transform.SetParent(transform, false);
         go.transform.position = pos;
-        go.transform.localScale = size;
-        var c = new Color(0.34f, 0.31f, 0.33f) * shade; c.a = 1f;
-        tint.SetColor("_BaseColor", c);
-        go.GetComponent<Renderer>().SetPropertyBlock(tint);
+        if (art != null) { Wear(go, art); Fit(go, size); }
+        else
+        {
+            go.transform.localScale = size;
+            tint.SetColor("_BaseColor", colour);
+            go.GetComponent<Renderer>().SetPropertyBlock(tint);
+        }
         go.SetActive(true);
         return go;
     }
 
     // One wall block. Its thickness varies a little by row so the wall reads
-    // as stacked stone, and the inner face (where webs land) is uneven.
+    // as stacked buildings, and the inner face (where webs land) is uneven.
     GameObject MakeBlock(int row, int side)
     {
         float half = GameConfig.Current.towerHalfWidth;
         float thick = 3f + Hash(row * 2 + side, 1) * 0.5f;
         float dir = side == 0 ? -1f : 1f;
         float x = ground.x + dir * (half + thick * 0.5f - (thick - 3f));
+        var c = new Color(0.34f, 0.31f, 0.33f) * (0.8f + Hash(row * 2 + side, 2) * 0.4f); c.a = 1f;
         return Cube(new Vector3(x, ground.y + row * BlockH + BlockH * 0.5f, 0f),
-                    new Vector3(thick, BlockH * 0.97f, WallDepth), 0.8f + Hash(row * 2 + side, 2) * 0.4f);
+                    new Vector3(thick, BlockH * 0.97f, WallDepth), c, WallPiece(row, side));
     }
 
-    // The floor between the walls and the two big blocks at its sides.
+    // The street between the walls, the two kiosks at its sides, and the
+    // city around it.
     void BuildBase()
     {
         built = true;
         float half = GameConfig.Current.towerHalfWidth;
-        Cube(new Vector3(ground.x, ground.y - 1f, 0f), new Vector3(half * 2f, 2f, WallDepth), 0.7f).name = "TowerFloor";
+        Cube(new Vector3(ground.x, ground.y - 1f, 0f), new Vector3(half * 2f, 2f, WallDepth), new Color(0.9f, 0.68f, 0.56f)).name = "TowerFloor";
         for (int s = -1; s <= 1; s += 2)
-            Cube(new Vector3(ground.x + s * (half - 1.25f), ground.y + 1.25f, 0f), new Vector3(2.5f, 2.5f, WallDepth), 1.15f).name = "StartBlock";
+            Cube(new Vector3(ground.x + s * (half - 1.25f), ground.y + 1.25f, 0f), new Vector3(2.5f, 2.5f, WallDepth),
+                 new Color(0.39f, 0.36f, 0.38f), s < 0 ? "Bld_Ground_2" : "Bld_Ground_3").name = "StartBlock";
+        if (hasCityArt) CityBackdrop.Build(transform, ground, half, seed);
     }
 
     GameObject MakeCoin(int i)
     {
         GameObject go;
         if (coinPool.Count > 0) go = coinPool.Pop();
+        else if (coinArt != null)
+        {
+            go = Instantiate(coinArt, transform, false);
+            go.name = "Coin";
+            Destroy(go.GetComponent<Collider>()); // picked up by distance; must not block webs or bodies
+            go.transform.localScale = Vector3.one * 0.8f;
+        }
         else
         {
-            go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go = CityBackdrop.Prim(PrimitiveType.Cylinder);
             go.name = "Coin";
             Destroy(go.GetComponent<Collider>()); // picked up by distance; must not block webs or bodies
             go.transform.SetParent(transform, false);

@@ -165,9 +165,16 @@ public class BrickSpawner : MonoBehaviour
     {
         GameObject go;
         if (pool.Count > 0) go = pool.Pop();
+        else if (Resources.Load<GameObject>($"Art/Hazard_Brick_v{id % 3 + 1}") is GameObject art)
+        {
+            go = Instantiate(art, transform, false);
+            go.name = "Brick";
+            Destroy(go.GetComponent<Collider>()); // hits are worked out above; it must not block webs or bodies
+            TowerSpawner.Fit(go, Size);
+        }
         else
         {
-            go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go = CityBackdrop.Prim(PrimitiveType.Cube);
             go.name = "Brick";
             Destroy(go.GetComponent<Collider>()); // hits are worked out above; it must not block webs or bodies
             go.transform.SetParent(transform, false);

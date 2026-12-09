@@ -227,7 +227,7 @@ public class PlatformSpawner : MonoBehaviour
         }
 
         // Fallback: gray-box cube.
-        var p = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        var p = CityBackdrop.Prim(PrimitiveType.Cube);
         p.name = "EndlessPlatform";
         p.transform.SetParent(transform);
         p.transform.localScale = new Vector3(3f, 0.5f, 2f);

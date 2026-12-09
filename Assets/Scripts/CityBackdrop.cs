@@ -85,7 +85,7 @@ public static class CityBackdrop
                 Slab(root, at, new Vector3(w, h, Range(rng, 5f, 10f)), c);
                 if (rng.Next(3) == 0) // a dome or spire now and then breaks the flat tops
                 {
-                    var top = GameObject.CreatePrimitive(rng.Next(2) == 0 ? PrimitiveType.Sphere : PrimitiveType.Cylinder);
+                    var top = CityBackdrop.Prim(rng.Next(2) == 0 ? PrimitiveType.Sphere : PrimitiveType.Cylinder);
                     Paint(top, root, at + Vector3.up * h * 0.5f, new Vector3(w * 0.5f, w * 0.35f, w * 0.5f), Color.Lerp(c, Haze, 0.15f));
                 }
                 x += w + Range(rng, -1f, 4f);
@@ -152,7 +152,7 @@ public static class CityBackdrop
     }
 
     static void Slab(Transform root, Vector3 centre, Vector3 size, Color c) =>
-        Paint(GameObject.CreatePrimitive(PrimitiveType.Cube), root, centre, size, c);
+        Paint(CityBackdrop.Prim(PrimitiveType.Cube), root, centre, size, c);
 
     static MaterialPropertyBlock tint;
     static void Paint(GameObject go, Transform root, Vector3 centre, Vector3 size, Color c)
@@ -165,6 +165,17 @@ public static class CityBackdrop
         tint.SetColor("_BaseColor", c);
         go.GetComponent<Renderer>().SetPropertyBlock(tint);
         go.isStatic = true;
+    }
+
+    // Runtime primitives get the pipeline's default material, which WebGL builds
+    // strip (renders magenta). Give them a real URP Lit material from Resources.
+    static Material plain;
+    public static GameObject Prim(PrimitiveType t)
+    {
+        var go = GameObject.CreatePrimitive(t);
+        if (plain == null) plain = Resources.Load<Material>("Plain");
+        if (plain != null) go.GetComponent<Renderer>().sharedMaterial = plain;
+        return go;
     }
 
     public static void Kill(Object o) { if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
